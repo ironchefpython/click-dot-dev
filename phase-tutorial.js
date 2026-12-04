@@ -539,30 +539,40 @@ const TutorialUI = {
       return;
     }
 
+    const repDelta = report.repDelta || 0;
+    const repSign = repDelta >= 0 ? '+' : '';
+    const repColor = repDelta >= 0 ? 'var(--color-code)' : 'var(--color-fatigue)';
+    const elapsed = (report.elapsedTime || 0).toFixed(1);
+    const target = (report.targetDuration || 45).toFixed(1);
+    const escaped = report.escapedBugs || 0;
+
     UIUtils.showModal({
       title: "🎉 Project Successfully Shipped!",
       text: `
         <p>Contract "<strong>${report.title}</strong>" has been completed and deployed!</p>
         <div style="margin: 12px 0; padding: 12px; background-color: var(--bg-sidebar); border-radius: 4px; font-family: 'Fira Code', monospace; font-size: 0.8rem; line-height: 1.6;">
           <div>Code Size Shipped: ${report.loc} LOC</div>
+          <div>Delivery Time: ${elapsed}s (Par: ${target}s)</div>
+          <div>Escaped Hidden Bugs: ${escaped}</div>
           <div>Code Payout Value: $${report.codeValue.toFixed(2)}</div>
           <div>Contract Reward: +$${report.cashReward.toFixed(2)}</div>
           <hr style="border-color: var(--border-color); margin: 6px 0;">
           <div style="color: var(--color-code);">Total Cash Earned: +$${report.cashPayout.toFixed(2)}</div>
           <div style="color: var(--color-autotest);">Total XP Gained: +${Math.floor(report.xpPayout)} XP</div>
+          <div style="color: ${repColor};">Reputation Impact: ${repSign}${repDelta.toFixed(1)} Rep</div>
         </div>
-        <p>Ready for your next contract? We have a fresh backlog queue waiting for you.</p>
+        <p>Use <strong>Seek Work</strong> or check your <strong>Opportunities</strong> to line up your next contract or job.</p>
       `,
-      btnText: "Accept Next Contract",
+      btnText: "Return to Opportunities",
       showSkip: false,
       onAction: () => {
         UIUtils.hideModal(this.engine);
         if (this.options && this.options.initializeProjectFiles) {
           this.options.initializeProjectFiles();
         }
-        if (this.options && this.options.logToConsole && this.engine.currentContract) {
+        if (this.options && this.options.logToConsole) {
           this.options.logToConsole(
-            `[SYSTEM] Loaded new project: ${this.engine.currentContract.title}. Backlog: ${this.engine.currentContract.backlog} Points.`,
+            `[SHIPPED] ${report.title}: +$${report.cashPayout.toFixed(2)}, +${Math.floor(report.xpPayout)} XP, ${repSign}${repDelta.toFixed(1)} Rep.`,
             'success-msg'
           );
         }
@@ -570,23 +580,36 @@ const TutorialUI = {
     }, this.engine);
   },
 
-  triggerPhase2Transition() {
+  triggerPhase2Transition(origin = 'founder') {
     if (!this.engine) {
       return;
     }
 
+    let summaryHtml = `
+      <p>You have hired your first developer and launched your team: <strong>DevLoop Solutions Ltd.</strong></p>
+      <p style="margin-top: 10px;">Phase 1 (Solo Developer) is complete! In Phase 2 (Manager), you will coordinate engineers, delegate tickets, and scale team delivery.</p>
+    `;
+    if (origin === 'promoted-manager') {
+      summaryHtml = `
+        <p>Your employer has promoted you to <strong>Engineering Manager</strong>!</p>
+        <p style="margin-top: 10px;">Phase 1 (Solo Developer) is complete! In Phase 2 (Manager), you step out of individual tickets to manage an engineering team.</p>
+      `;
+    } else if (origin === 'hired-manager') {
+      summaryHtml = `
+        <p>You accepted an external <strong>Engineering Manager</strong> offer!</p>
+        <p style="margin-top: 10px;">Phase 1 (Solo Developer) is complete! In Phase 2 (Manager), you lead engineers and manage delivery at scale.</p>
+      `;
+    }
+
     UIUtils.showModal({
-      title: "🚀 Consultancy Phase Ready!",
-      text: `
-        <p>You have successfully accumulated enough funds and code experience to establish: <strong>DevLoop Solutions Ltd.</strong></p>
-        <p style="margin-top: 10px;">Phase 1 (Solo Coder) is complete! In Phase 2, you will step away from the keyboard and hire staff developers and project managers to scale your operations.</p>
-      `,
+      title: "🚀 Phase 2: Manager Ready!",
+      text: summaryHtml,
       btnText: "Transition to Phase 2 (Under Construction)",
       showSkip: false,
       onAction: () => {
         UIUtils.hideModal(this.engine);
         if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-          window.alert("Congratulations on completing Phase 1! The consultancy stage is currently under development. Stay tuned!");
+          window.alert("Congratulations on completing Phase 1! Phase 2 (Manager) is currently under development. Stay tuned!");
         }
       }
     }, this.engine);

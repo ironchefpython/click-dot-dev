@@ -14,6 +14,18 @@
     TICK: 'tick',
     PROJECT_SHIPPED: 'projectShipped',
     GRADUATE_CHECK: 'graduateCheck',
+    REPUTATION_CHANGED: 'reputationChanged',
+    OPPORTUNITIES_FOUND: 'opportunitiesFound',
+    CONTRACT_ACCEPTED: 'contractAccepted',
+    CONTRACT_ABANDONED: 'contractAbandoned',
+    APPLICATION_UPDATED: 'applicationUpdated',
+    INTERVIEW_STARTED: 'interviewStarted',
+    INTERVIEW_ROUND_COMPLETED: 'interviewRoundCompleted',
+    POSITION_STARTED: 'positionStarted',
+    TICKET_COMPLETED: 'ticketCompleted',
+    POSITION_ENDED: 'positionEnded',
+    PROMOTION_OFFERED: 'promotionOffered',
+    PHASE_2_TRIGGERED: 'phase2Triggered',
 
     // UI Events
     MODAL_BUTTON: 'modalButton',

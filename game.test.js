@@ -239,6 +239,7 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     window.TUTORIAL_PHASE = tutorialPhase;
     window.TutorialUI = tutorialPhase.TutorialUI;
     window.DEVELOPER_PHASE = require('./phase-developer.js');
+    window.EMPLOYMENT_PHASE = require('./phase-employment.js');
     window.BUSINESS_PHASE = require('./phase-business.js');
     window.StartPhase = require('./phase-start.js').StartPhase;
     window.createLineGenerator = require('./linegen.js');
@@ -337,7 +338,7 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     // (test, bugfix and refactor are disabled due to current codebase stats: backlog reduction pending, zero bugs, and minimum complexity).
     const inputs = document.querySelectorAll('input[name="active-task"]');
     inputs.forEach(input => {
-      if (['code', 'autotest', 'idle'].includes(input.value)) {
+      if (['code', 'autotest', 'idle', 'seek-work'].includes(input.value)) {
         expect(input.hasAttribute('disabled')).toBe(false);
       } else {
         expect(input.hasAttribute('disabled')).toBe(true);
@@ -648,13 +649,13 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     expect(codeRadio.disabled).toBe(false);
   });
 
-  test('should show shipping splash modal on shipping developer project and dismiss cleanly', () => {
+  test('should show shipping splash modal with reputation impact and return to hub on dismiss', () => {
     jest.useFakeTimers();
     mountApp();
 
     document.getElementById('tutorial-skip-btn').click();
 
-    // Open an extra tab to verify Accept Next Contract resets tabs
+    // Open an extra tab to verify dismissing splash resets tabs
     document.getElementById('file-stats').click();
     expect(document.querySelectorAll('.editor-tabs .tab').length).toBe(2);
 
@@ -674,12 +675,14 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     expect(overlay.style.display).toBe('flex');
     expect(document.getElementById('tutorial-title').textContent).toBe('🎉 Project Successfully Shipped!');
     expect(document.getElementById('tutorial-skip-btn')).toBeNull();
-    expect(document.getElementById('tutorial-action-btn').textContent).toBe('Accept Next Contract');
+    expect(document.getElementById('tutorial-action-btn').textContent).toBe('Return to Opportunities');
+    expect(document.querySelector('.tutorial-body').textContent).toContain('Reputation Impact:');
 
     document.getElementById('tutorial-action-btn').click();
     expect(overlay.style.display).toBe('none');
-    expect(document.getElementById('header-project-name').textContent).toBe('ecom-cart-integration');
+    expect(document.getElementById('header-project-name').textContent).toBe('No Active Project');
     expect(document.querySelectorAll('.editor-tabs .tab').length).toBe(1);
+    expect(window.engine.state.reputation).toBeGreaterThan(0);
   });
 
   test('should show shipping splash modal when starting from #D1 hash', () => {
@@ -701,10 +704,10 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
 
     document.getElementById('tutorial-action-btn').click();
     expect(document.getElementById('tutorial-overlay').style.display).toBe('none');
-    expect(document.getElementById('header-project-name').textContent).toBe('ecom-cart-integration');
+    expect(document.getElementById('header-project-name').textContent).toBe('No Active Project');
   });
 
-  test('should show Phase 2 transition modal when purchasing transition upgrade', () => {
+  test('should gate transition upgrade on reputation and show Phase 2 modal when purchased', () => {
     jest.useFakeTimers();
     const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
     mountApp();
@@ -712,15 +715,26 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     document.getElementById('tutorial-skip-btn').click();
     window.engine.state.cash = 1000;
     window.engine.state.xp = 2000;
+    window.engine.state.reputation = 20; // Below 50 Rep requirement
     jest.advanceTimersByTime(50);
 
-    const transitionCard = Array.from(document.querySelectorAll('.upgrade-card'))
-      .find(el => el.textContent.includes('Incorporate Consultancy'));
+    let transitionCard = Array.from(document.querySelectorAll('.upgrade-card'))
+      .find(el => el.textContent.includes('Hire First Employee'));
     expect(transitionCard).toBeDefined();
+    expect(transitionCard.classList.contains('disabled')).toBe(true);
+    transitionCard.click();
+    expect(window.engine.state.purchasedUpgrades).not.toContain('transition');
+
+    window.engine.state.reputation = 55;
+    jest.advanceTimersByTime(50);
+
+    transitionCard = Array.from(document.querySelectorAll('.upgrade-card'))
+      .find(el => el.textContent.includes('Hire First Employee'));
+    expect(transitionCard.classList.contains('disabled')).toBe(false);
     transitionCard.click();
 
     expect(document.getElementById('tutorial-overlay').style.display).toBe('flex');
-    expect(document.getElementById('tutorial-title').textContent).toBe('🚀 Consultancy Phase Ready!');
+    expect(document.getElementById('tutorial-title').textContent).toBe('🚀 Phase 2: Manager Ready!');
     expect(document.getElementById('tutorial-skip-btn')).toBeNull();
     expect(document.getElementById('tutorial-action-btn').textContent).toBe('Transition to Phase 2 (Under Construction)');
 
@@ -990,5 +1004,752 @@ describe('Solo Coder Game - Tutorial Project Time Calibration', () => {
     
     // Verify featurePoints did not decrease
     expect(engine.state.featurePoints).toBe(initialFeaturePoints);
+  });
+});
+
+describe('Solo Coder Game - Phase 1 Reputation, Seek Work, Interviews & Employment', () => {
+  let DevGameEngine, Formulas, Events, EMPLOYMENT_PHASE;
+
+  beforeAll(() => {
+    DevGameEngine = require('./engine.js').DevGameEngine;
+    Formulas = require('./formulas.js');
+    Events = require('./events.js');
+    EMPLOYMENT_PHASE = require('./phase-employment.js');
+  });
+
+  test('Formulas.calculateDeliveryRepDelta should score fast/clean positively, late/buggy negatively, and apply channel soft cap', () => {
+    const fastClean = Formulas.calculateDeliveryRepDelta({
+      currentRep: 20,
+      baseRepGain: 5.0,
+      repSoftCap: 50,
+      elapsedTime: 40,
+      targetDuration: 60,
+      deadlineDuration: 105,
+      hiddenBugs: 0,
+      finalComplexity: 2.1,
+      baseComplexity: 2.0,
+      testCoverageFloor: 80
+    });
+    expect(fastClean.delta).toBeCloseTo(7.82, 1);
+
+    const lateBuggy = Formulas.calculateDeliveryRepDelta({
+      currentRep: 20,
+      baseRepGain: 5.0,
+      repSoftCap: 50,
+      elapsedTime: 105,
+      targetDuration: 60,
+      deadlineDuration: 105,
+      hiddenBugs: 3,
+      finalComplexity: 4.2,
+      baseComplexity: 2.0,
+      testCoverageFloor: 0
+    });
+    expect(lateBuggy.delta).toBeCloseTo(-7.0, 1);
+
+    const publicAtHighRep = Formulas.calculateDeliveryRepDelta({
+      currentRep: 20,
+      baseRepGain: 2.0,
+      repSoftCap: 15,
+      elapsedTime: 25,
+      targetDuration: 40,
+      deadlineDuration: 70,
+      hiddenBugs: 0,
+      finalComplexity: 1.1,
+      baseComplexity: 1.1,
+      testCoverageFloor: 90
+    });
+    expect(publicAtHighRep.delta).toBeLessThan(0.25);
+  });
+
+  test('Formulas.sampleInterviewRounds should follow experience bell curve (Internship=0, Mid=2/3/10, Architect=0)', () => {
+    const sampleQuantiles = (tier) => {
+      const results = [];
+      for (let i = 0; i < 100; i++) {
+        results.push(Formulas.sampleInterviewRounds(tier, () => (i + 0.5) / 100));
+      }
+      results.sort((a, b) => a - b);
+      return {
+        min: results[0],
+        median: results[50],
+        max: results[results.length - 1]
+      };
+    };
+
+    const intern = sampleQuantiles(0);
+    expect(intern.median).toBe(0);
+
+    const mid = sampleQuantiles(2);
+    expect(mid.min).toBe(2);
+    expect(mid.median).toBe(3);
+    expect(mid.max).toBe(10);
+
+    const architect = sampleQuantiles(4);
+    expect(architect.median).toBe(0);
+  });
+
+  test('Seek Work should be time-only and unlock both contracts and jobs while Reputation alone never auto-populates', () => {
+    const engine = new DevGameEngine(null, { rng: () => 0.25 });
+    engine.skipTutorial();
+    engine.loadContract(-1);
+
+    // Gaining reputation passively does NOT auto-populate boards
+    engine.state.reputation = 40;
+    engine.tick(1.0);
+    expect(engine.state.contractBoard.length).toBe(0);
+    expect(engine.state.jobBoard.length).toBe(0);
+
+    const cashBefore = engine.state.cash;
+    engine.selectTask('seek-work');
+    for (let i = 0; i < 60; i++) {
+      engine.tick(0.05);
+    }
+
+    expect(engine.state.cash).toBe(cashBefore); // strictly time-only
+    expect(engine.state.contractBoard.length).toBeGreaterThanOrEqual(1);
+    expect(engine.state.jobBoard.length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('Hiring pipeline should require 2-5s Apply time, support cynical RNG transitions, Abandon, and ~3x employed bonus', () => {
+    const unemployedProb = Formulas.calculateHiringAdvanceProb({
+      reputation: 15,
+      reqReputation: 20,
+      xp: 100,
+      reqXP: 180,
+      isEmployed: false,
+      stage: 'screen'
+    });
+    const employedProb = Formulas.calculateHiringAdvanceProb({
+      reputation: 15,
+      reqReputation: 20,
+      xp: 100,
+      reqXP: 180,
+      isEmployed: true,
+      stage: 'screen'
+    });
+    expect(employedProb).toBeCloseTo(unemployedProb * 3.0, 5);
+
+    // Deterministic RNG sequence: high values stall/reject, low value advances
+    let nextVal = 0.01;
+    const engine = new DevGameEngine(null, { rng: () => nextVal });
+    engine.skipTutorial();
+    engine.loadContract(-1);
+
+    engine.selectTask('seek-work');
+    for (let i = 0; i < 60; i++) engine.tick(0.05);
+    expect(engine.state.jobBoard.length).toBeGreaterThanOrEqual(3);
+
+    const job1 = engine.state.jobBoard[0];
+    expect(job1.applyDuration).toBeGreaterThanOrEqual(2.0);
+    expect(job1.applyDuration).toBeLessThanOrEqual(5.0);
+
+    expect(engine.startApplyingToJob(job1.id)).toBe(true);
+    expect(engine.state.activeTask).toBe('apply');
+    for (let i = 0; i < Math.ceil(job1.applyDuration / 0.05) + 2; i++) {
+      engine.tick(0.05);
+    }
+    expect(engine.state.applications.length).toBe(1);
+    expect(engine.state.applications[0].status).toBe('waiting');
+
+    // Roll stalled when rng is in middle band (0.35), and rejected when high (0.70)
+    nextVal = 0.35;
+    for (let i = 0; i < 160; i++) engine.tick(0.05);
+    expect(engine.state.applications[0].status).toBe('stalled');
+    expect(engine.abandonApplication(engine.state.applications[0].id)).toBe(true);
+    expect(engine.state.applications.length).toBe(0);
+
+    const job2 = engine.state.jobBoard[0];
+    nextVal = 0.01;
+    expect(engine.startApplyingToJob(job2.id)).toBe(true);
+    for (let i = 0; i < Math.ceil(job2.applyDuration / 0.05) + 2; i++) {
+      engine.tick(0.05);
+    }
+    nextVal = 0.70;
+    for (let i = 0; i < 160; i++) engine.tick(0.05);
+    expect(engine.state.applications[0].status).toBe('rejected');
+  });
+
+  test('Coding interview should run 15-60s on 5-100 LOC, allow full task agency, auto-submit on timeout, and restore workspace', () => {
+    // rng = 0.01 -> advances, and for tier 2 samples 2 rounds
+    const engine = new DevGameEngine(null, { rng: () => 0.01 });
+    engine.skipTutorial();
+    const freelanceLocBefore = 12;
+    engine.state.loc = freelanceLocBefore;
+
+    engine.state.jobBoard.push({
+      id: 'job-iv-test',
+      roleId: 'mid-swe-ft',
+      title: 'Software Engineer',
+      company: 'TestCorp',
+      type: 'fulltime',
+      experienceTier: 2,
+      channel: 'consulting',
+      reqRep: 10,
+      reqXP: 50,
+      ticketCash: 50,
+      ticketXP: 40,
+      ticketRepGain: 0.8,
+      repSoftCap: 55,
+      termTickets: null,
+      codebaseLocRange: [900, 1200],
+      codebaseComplexityRange: [2.2, 2.5],
+      allowedTasks: ['code', 'bugfix', 'test', 'refactor', 'autotest'],
+      isManagerRole: false,
+      applyDuration: 2.0
+    });
+
+    engine.startApplyingToJob('job-iv-test');
+    for (let i = 0; i < 45; i++) engine.tick(0.05);
+    for (let i = 0; i < 120; i++) engine.tick(0.05);
+
+    const app = engine.state.applications[0];
+    expect(app.status).toBe('ready_to_interview');
+    expect(app.roundsTotal).toBeGreaterThanOrEqual(2);
+
+    expect(engine.startInterview(app.id)).toBe(true);
+    expect(engine.state.activeWorkspace).toBe('interview');
+    expect(engine.state.activeInterview.timeLimit).toBeGreaterThanOrEqual(15);
+    expect(engine.state.activeInterview.timeLimit).toBeLessThanOrEqual(60);
+
+    // Full task agency works in interview
+    engine.selectTask('code');
+    expect(engine.state.activeTask).toBe('code');
+
+    // Expire countdown to test auto-submit and workspace restore
+    const remainingTicks = Math.ceil(engine.state.activeInterview.timeRemaining / 0.05) + 2;
+    for (let i = 0; i < remainingTicks; i++) {
+      engine.tick(0.05);
+    }
+
+    expect(engine.state.activeWorkspace).toBe('freelance');
+    expect(engine.state.activeInterview).toBeNull();
+    expect(app.roundsCompleted).toBe(1);
+    expect(engine.state.loc).toBe(freelanceLocBefore);
+  });
+
+  test('Employment should lock non-assigned engineering tasks while keeping Idle, Seek Work, Apply, and Moonlighting open', () => {
+    const engine = new DevGameEngine(null, { rng: () => 0.0 });
+    engine.skipTutorial();
+    engine.loadContract(-1);
+    engine.state.reputation = 20;
+
+    engine.state.applications.push({
+      id: 'app-emp-1',
+      job: {
+        id: 'job-emp-1',
+        roleId: 'jr-bugfix-contractor',
+        title: 'Junior Bugfix Contractor',
+        company: 'PixelCraft Co.',
+        type: 'contract',
+        experienceTier: 1,
+        channel: 'general',
+        reqRep: 5,
+        reqXP: 20,
+        ticketCash: 28,
+        ticketXP: 16,
+        ticketRepGain: 0.5,
+        repSoftCap: 22,
+        termTickets: 4,
+        codebaseLocRange: [500, 600],
+        codebaseComplexityRange: [2.0, 2.2],
+        allowedTasks: ['bugfix'],
+        isManagerRole: false,
+        applyDuration: 2.0
+      },
+      status: 'offer',
+      roundsTotal: 0,
+      roundsCompleted: 0,
+      roundScores: [],
+      nextUpdateIn: 0
+    });
+
+    const pos = engine.acceptJobOffer('app-emp-1');
+    expect(pos).not.toBeNull();
+    expect(engine.state.activeWorkspace).toBe('employer');
+    expect(engine.state.loc).toBeGreaterThanOrEqual(500);
+    expect(engine.state.activeTask).toBe('bugfix');
+
+    // Non-assigned engineering tasks rejected
+    engine.selectTask('refactor');
+    expect(engine.state.activeTask).toBe('bugfix');
+    engine.selectTask('code');
+    expect(engine.state.activeTask).toBe('bugfix');
+
+    // Idle and Seek Work allowed!
+    engine.selectTask('idle');
+    expect(engine.state.activeTask).toBe('idle');
+    engine.selectTask('seek-work');
+    expect(engine.state.activeTask).toBe('seek-work');
+
+    // > 33% rolling-week idle decays global reputation and drains hidden employerReputation
+    const repBeforeIdle = engine.state.reputation;
+    const empRepBeforeIdle = engine.state.activePosition.employerReputation;
+    engine.selectTask('idle');
+    for (let i = 0; i < 400; i++) {
+      engine.tick(0.05);
+    }
+    expect(engine.state.reputation).toBeLessThan(repBeforeIdle);
+    expect(engine.state.activePosition.employerReputation).toBeLessThan(empRepBeforeIdle);
+
+    // Accepting and working a freelance contract (moonlighting) drains employerReputation until fired
+    let endedEvent = null;
+    engine.addEventListener(Events.POSITION_ENDED, (e) => { endedEvent = e; });
+    engine.state.contractBoard.push({
+      id: 'opp-moonlight',
+      title: 'moonlight-app',
+      folderName: '📁 moonlight',
+      channel: 'public',
+      channelLabel: 'Public Board',
+      backlog: 40,
+      difficulty: 6,
+      growthScale: 24,
+      transitionOffset: 6,
+      baseBugRate: 0.01,
+      bugfixClearProb: 0.12,
+      complexity: 1.5,
+      cashReward: 25,
+      xpReward: 30,
+      targetDuration: 40,
+      deadlineDuration: 70,
+      baseRepGain: 2,
+      repSoftCap: 15,
+      abandonPenalty: 2.0,
+      isCourse: false,
+      requireBacklogReduction: true,
+      requiredTestCoverage: 99.9
+    });
+    expect(engine.acceptContractOffer('opp-moonlight')).toBe(true);
+    engine.selectTask('code');
+    for (let i = 0; i < 900 && engine.state.activePosition; i++) {
+      engine.tick(0.05);
+    }
+    expect(engine.state.activePosition).toBeNull();
+    expect(endedEvent).not.toBeNull();
+    expect(endedEvent.reason).toBe('fired');
+    expect(endedEvent.repDelta).toBeLessThan(0);
+  });
+
+  test('Quitting employment: Give Notice finishes current queue cleanly while Walk Out exits with Reputation penalty', () => {
+    const engine = new DevGameEngine(null, { rng: () => 0.0 });
+    engine.skipTutorial();
+    engine.loadContract(-1);
+    engine.state.reputation = 20;
+
+    const makeOffer = (id) => ({
+      id,
+      job: {
+        id: `job-${id}`,
+        roleId: 'mid-swe-ft',
+        title: 'Software Engineer',
+        company: 'NoticeCorp',
+        type: 'fulltime',
+        experienceTier: 2,
+        channel: 'consulting',
+        reqRep: 15,
+        reqXP: 50,
+        ticketCash: 50,
+        ticketXP: 40,
+        ticketRepGain: 0.8,
+        repSoftCap: 55,
+        termTickets: null,
+        codebaseLocRange: [500, 600],
+        codebaseComplexityRange: [2.0, 2.1],
+        allowedTasks: ['bugfix'],
+        isManagerRole: false
+      },
+      status: 'offer',
+      roundsTotal: 0,
+      roundsCompleted: 0,
+      roundScores: [],
+      nextUpdateIn: 0
+    });
+
+    engine.state.applications.push(makeOffer('app-notice'));
+    engine.acceptJobOffer('app-notice');
+    expect(engine.giveNotice()).toBe(true);
+    expect(engine.state.activePosition.noticeGiven).toBe(true);
+
+    let endSummary = null;
+    engine.addEventListener(Events.POSITION_ENDED, (e) => { endSummary = e; });
+    for (let i = 0; i < 800 && engine.state.activePosition; i++) {
+      engine.tick(0.05);
+    }
+    expect(engine.state.activePosition).toBeNull();
+    expect(endSummary.reason).toBe('notice_completed');
+    expect(endSummary.repDelta).toBe(0);
+
+    // Walk Out path
+    engine.state.applications.push(makeOffer('app-walkout'));
+    engine.acceptJobOffer('app-walkout');
+    const repBeforeWalkOut = engine.state.reputation;
+    const walkResult = engine.walkOut();
+    expect(walkResult.reason).toBe('walked_out');
+    expect(walkResult.repDelta).toBeLessThan(0);
+    expect(engine.state.reputation).toBeLessThan(repBeforeWalkOut);
+    expect(engine.state.activePosition).toBeNull();
+  });
+
+  test('Abandoning freelance contract and Phase 2 Manager entry triggers (founder, promoted, hired)', () => {
+    const engine = new DevGameEngine(null, { rng: () => 0.0 });
+    engine.skipTutorial();
+    engine.state.reputation = 20;
+    engine.state.contractBoard.push({
+      id: 'opp-corp-abandon',
+      title: 'enterprise-sso-1',
+      folderName: '📁 enterprise_sso',
+      channel: 'corporate',
+      channelLabel: 'Direct Corporate',
+      backlog: 10,
+      difficulty: 7,
+      growthScale: 32,
+      transitionOffset: 8,
+      baseBugRate: 0.02,
+      bugfixClearProb: 0.1,
+      complexity: 2.2,
+      cashReward: 800,
+      xpReward: 700,
+      targetDuration: 120,
+      deadlineDuration: 210,
+      baseRepGain: 10,
+      repSoftCap: Infinity,
+      abandonPenalty: 10.0,
+      isCourse: false,
+      requireBacklogReduction: true,
+      requiredTestCoverage: 99.9
+    });
+    // Cannot overwrite active bakery-website contract without abandoning or shipping first
+    expect(engine.acceptContractOffer('opp-corp-abandon')).toBe(false);
+    engine.loadContract(-1);
+    expect(engine.acceptContractOffer('opp-corp-abandon')).toBe(true);
+    const abandonResult = engine.abandonContract();
+    expect(abandonResult.repDelta).toBe(-10);
+    expect(engine.state.reputation).toBe(10);
+    expect(engine.currentContract).toBeNull();
+
+    const triggered = [];
+    engine.addEventListener(Events.PHASE_2_TRIGGERED, (e) => triggered.push(e.origin));
+
+    // 1. Founder path
+    engine.state.cash = 1000;
+    engine.state.xp = 2000;
+    engine.state.reputation = 55;
+    expect(engine.buyUpgrade('transition')).toBe(true);
+
+    // 2. Hired Manager path
+    engine.state.applications.push({
+      id: 'app-mgr',
+      job: EMPLOYMENT_PHASE.ROLES.find(r => r.isManagerRole),
+      status: 'offer',
+      roundsTotal: 0,
+      roundsCompleted: 0,
+      roundScores: [],
+      nextUpdateIn: 0
+    });
+    engine.acceptJobOffer('app-mgr');
+
+    // 3. Promoted Manager path
+    engine.state.applications.push({
+      id: 'app-ft-promo',
+      job: {
+        id: 'job-promo',
+        roleId: 'sr-swe-ft',
+        title: 'Senior Software Engineer',
+        company: 'PromoCorp',
+        type: 'fulltime',
+        experienceTier: 2,
+        channel: 'consulting',
+        reqRep: 20,
+        reqXP: 100,
+        ticketCash: 80,
+        ticketXP: 60,
+        ticketRepGain: 1.0,
+        repSoftCap: 68,
+        termTickets: null,
+        codebaseLocRange: [800, 900],
+        codebaseComplexityRange: [2.0, 2.2],
+        allowedTasks: ['bugfix'],
+        isManagerRole: false
+      },
+      status: 'offer',
+      roundsTotal: 0,
+      roundsCompleted: 0,
+      roundScores: [],
+      nextUpdateIn: 0
+    });
+    engine.acceptJobOffer('app-ft-promo');
+    engine.state.activePosition.employerReputation = 90;
+    engine.state.activePosition.ticketsCompleted = 8;
+    engine.state.reputation = 50;
+    engine.state.xp = 400;
+    // Complete active ticket to trigger promotion offer
+    engine.state.revealedBugs = 0;
+    engine.tick(0.05);
+    expect(engine.state.activePosition.promotionOffered).toBe(true);
+    engine.acceptPromotion();
+
+    expect(triggered).toEqual(['founder', 'hired-manager', 'promoted-manager']);
+  });
+
+  test('All 5 employer ticket types complete cleanly on 3200-LOC codebase and tasks lock when no contract is active', () => {
+    const engine = new DevGameEngine(null, { rng: () => 0.0 });
+    engine.skipTutorial();
+    engine.loadContract(-1);
+
+    // Engineering tasks cannot be started when no contract is loaded
+    engine.selectTask('test');
+    expect(engine.state.activeTask).toBe('idle');
+    engine.selectTask('autotest');
+    expect(engine.state.activeTask).toBe('idle');
+
+    // Switching away from apply cancels activeApplication cleanly
+    engine.state.jobBoard.push({
+      id: 'job-apply-cancel',
+      roleId: 'mid-swe-ft',
+      title: 'Software Engineer',
+      company: 'ScaleCorp',
+      type: 'fulltime',
+      experienceTier: 2,
+      channel: 'consulting',
+      reqRep: 10,
+      reqXP: 50,
+      ticketCash: 50,
+      ticketXP: 40,
+      ticketRepGain: 0.8,
+      repSoftCap: 55,
+      termTickets: null,
+      codebaseLocRange: [3200, 3200],
+      codebaseComplexityRange: [3.0, 3.0],
+      allowedTasks: ['code', 'bugfix', 'test', 'refactor', 'autotest'],
+      isManagerRole: false,
+      applyDuration: 4.0
+    });
+    expect(engine.startApplyingToJob('job-apply-cancel')).toBe(true);
+    expect(engine.state.activeTask).toBe('apply');
+    engine.selectTask('seek-work');
+    expect(engine.state.activeTask).toBe('seek-work');
+    expect(engine.state.activeApplication).toBeNull();
+    engine.selectTask('idle');
+
+    // Verify all 5 ticket types complete within 300 ticks (15s) on 3200 LOC
+    const taskTypes = ['code', 'bugfix', 'test', 'refactor', 'autotest'];
+    taskTypes.forEach((taskType, idx) => {
+      const empEngine = new DevGameEngine(null, { rng: () => 0.0 });
+      empEngine.skipTutorial();
+      empEngine.loadContract(-1);
+      empEngine.state.applications.push({
+        id: `app-scale-${idx}`,
+        job: {
+          id: `job-scale-${idx}`,
+          roleId: 'staff-eng-corp',
+          title: 'Staff Platform Engineer',
+          company: 'MegaCorp',
+          type: 'fulltime',
+          experienceTier: 3,
+          channel: 'corporate',
+          reqRep: 35,
+          reqXP: 200,
+          ticketCash: 150,
+          ticketXP: 100,
+          ticketRepGain: 1.0,
+          repSoftCap: 85,
+          termTickets: null,
+          codebaseLocRange: [3200, 3200],
+          codebaseComplexityRange: [3.0, 3.0],
+          allowedTasks: [taskType],
+          isManagerRole: false
+        },
+        status: 'offer',
+        roundsTotal: 0,
+        roundsCompleted: 0,
+        roundScores: [],
+        nextUpdateIn: 0
+      });
+
+      const pos = empEngine.acceptJobOffer(`app-scale-${idx}`);
+      expect(pos).not.toBeNull();
+      expect(empEngine.state.manualTestFactor).toBe(1.0);
+      expect(empEngine.state.loc).toBe(3200);
+      expect(empEngine.state.activeTask).toBe(taskType);
+
+      // Verify getActiveTicketProgress stays isolated from freelance workspace state
+      if (taskType === 'refactor') {
+        empEngine.tick(1.0);
+        const empProg = empEngine.getActiveTicketProgress();
+        expect(empProg).toBeGreaterThan(0);
+        expect(empEngine.switchWorkspace('freelance')).toBe(true);
+        empEngine.state.complexity = 1.0;
+        expect(empEngine.getActiveTicketProgress()).toBeCloseTo(empProg, 5);
+        expect(empEngine.switchWorkspace('employer')).toBe(true);
+      }
+
+      for (let t = 0; t < 300 && empEngine.state.activePosition.ticketsCompleted === 0; t++) {
+        empEngine.tick(0.05);
+      }
+      expect(empEngine.state.activePosition.ticketsCompleted).toBeGreaterThanOrEqual(1);
+    });
+  });
+});
+
+describe('Solo Coder Game - Phase 1 Career UI Integration', () => {
+  let originalClick, originalEventTargetDispatch, originalAdvance;
+  let act, render, h;
+
+  const mountApp = () => {
+    const { App } = require('./main.js');
+    act(() => {
+      render(h(App, null), document.getElementById('app-container'));
+    });
+  };
+
+  beforeEach(() => {
+    jest.resetModules();
+    const preact = require('preact');
+    render = preact.render;
+    h = preact.h;
+    act = require('preact/test-utils').act;
+
+    const html = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf8');
+    const cleanHtml = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+    document.documentElement.innerHTML = cleanHtml;
+
+    window.Events = require('./events.js');
+    window.DevGameEngine = require('./engine.js').DevGameEngine;
+    window.Formulas = require('./formulas.js');
+    const tutorialPhase = require('./phase-tutorial.js');
+    window.TUTORIAL_PHASE = tutorialPhase;
+    window.TutorialUI = tutorialPhase.TutorialUI;
+    window.DEVELOPER_PHASE = require('./phase-developer.js');
+    window.EMPLOYMENT_PHASE = require('./phase-employment.js');
+    window.BUSINESS_PHASE = require('./phase-business.js');
+    window.StartPhase = require('./phase-start.js').StartPhase;
+    window.createLineGenerator = require('./linegen.js');
+    window.codeGrammar = require('./grammar-code.js');
+    window.testGrammar = require('./grammar-testing.js');
+    window.bugfixGrammar = require('./grammar-bugfix.js');
+    window.refactorGrammar = require('./grammar-refactor.js');
+    window.autotestGrammar = require('./grammar-autotest.js');
+
+    originalClick = HTMLElement.prototype.click;
+    HTMLElement.prototype.click = function(...args) {
+      let result;
+      act(() => { result = originalClick.apply(this, args); });
+      return result;
+    };
+
+    originalEventTargetDispatch = EventTarget.prototype.dispatchEvent;
+    EventTarget.prototype.dispatchEvent = function(...args) {
+      let result;
+      act(() => { result = originalEventTargetDispatch.apply(this, args); });
+      return result;
+    };
+
+    originalAdvance = jest.advanceTimersByTime;
+    jest.advanceTimersByTime = function(...args) {
+      let result;
+      act(() => { result = originalAdvance.apply(this, args); });
+      return result;
+    };
+  });
+
+  afterEach(() => {
+    const container = document.getElementById('app-container');
+    if (container && render && act) {
+      act(() => { render(null, container); });
+    }
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    window.location.hash = '';
+    if (originalClick) HTMLElement.prototype.click = originalClick;
+    if (originalEventTargetDispatch) EventTarget.prototype.dispatchEvent = originalEventTargetDispatch;
+    if (originalAdvance) jest.advanceTimersByTime = originalAdvance;
+  });
+
+  test('should display Reputation badge, Opportunities modal, Abandon Contract, Interview HUD, and Employment Banner', () => {
+    jest.useFakeTimers();
+    mountApp();
+    document.getElementById('tutorial-skip-btn').click();
+
+    expect(document.getElementById('rep-value').textContent).toContain('0.0 · Unknown');
+
+    // Abandon active bakery-website contract via UI button
+    document.getElementById('abandon-contract-btn').click();
+    expect(document.getElementById('header-project-name').textContent).toBe('No Active Project');
+    expect(document.querySelector('input[value="test"]').disabled).toBe(true);
+    expect(document.querySelector('input[value="autotest"]').disabled).toBe(true);
+
+    // Open Opportunities modal and run Seek Work
+    document.getElementById('open-opportunities-btn').click();
+    expect(document.getElementById('opportunities-overlay')).not.toBeNull();
+    document.getElementById('modal-seek-work-btn').click();
+    jest.advanceTimersByTime(3500);
+
+    expect(window.engine.state.contractBoard.length).toBeGreaterThanOrEqual(1);
+    expect(window.engine.state.jobBoard.length).toBeGreaterThanOrEqual(3);
+
+    // Switch to Job Board tab, apply to first job
+    const jobTabBtn = Array.from(document.querySelectorAll('.opp-tab-btn'))
+      .find(b => b.textContent.includes('Job Board'));
+    jobTabBtn.click();
+    const applyBtn = Array.from(document.querySelectorAll('.opp-item button'))
+      .find(b => b.textContent.trim() === 'Apply');
+    applyBtn.click();
+    expect(document.getElementById('apply-progress-card')).not.toBeNull();
+
+    jest.advanceTimersByTime(5500);
+    expect(window.engine.state.applications.length).toBe(1);
+
+    // Switch to Applications tab and verify Abandon button exists
+    const appsTabBtn = Array.from(document.querySelectorAll('.opp-tab-btn'))
+      .find(b => b.textContent.includes('Applications'));
+    appsTabBtn.click();
+    expect(document.querySelector('.opp-item .career-btn.danger').textContent.trim()).toBe('Abandon');
+
+    // Inject ready_to_interview state and test Interview HUD
+    const app = window.engine.state.applications[0];
+    app.status = 'ready_to_interview';
+    app.roundsTotal = 1;
+    jest.advanceTimersByTime(50);
+
+    const startIvBtn = Array.from(document.querySelectorAll('.opp-item button'))
+      .find(b => b.textContent.trim() === 'Start Interview');
+    startIvBtn.click();
+    expect(document.getElementById('interview-hud')).not.toBeNull();
+    expect(document.getElementById('interview-timer')).not.toBeNull();
+
+    document.getElementById('interview-submit-btn').click();
+    expect(document.getElementById('interview-hud')).toBeNull();
+
+    // Inject offer and accept to verify Employment Banner & Give Notice / Walk Out buttons
+    app.status = 'offer';
+    app.job.isManagerRole = false;
+    jest.advanceTimersByTime(50);
+    document.getElementById('open-opportunities-btn').click();
+    Array.from(document.querySelectorAll('.opp-tab-btn'))
+      .find(b => b.textContent.includes('Applications')).click();
+    Array.from(document.querySelectorAll('.opp-item button'))
+      .find(b => b.textContent.trim() === 'Accept Offer').click();
+
+    expect(document.getElementById('employment-banner')).not.toBeNull();
+    expect(document.getElementById('give-notice-btn')).not.toBeNull();
+    expect(document.getElementById('walk-out-btn')).not.toBeNull();
+
+    // Accept a moonlighting contract, abandon it, and verify workspace toggle stays available to return
+    document.getElementById('open-opportunities-btn').click();
+    Array.from(document.querySelectorAll('.opp-tab-btn'))
+      .find(b => b.textContent.includes('Contracts')).click();
+    Array.from(document.querySelectorAll('.opp-item button'))
+      .find(b => b.textContent.trim() === 'Accept').click();
+    expect(window.engine.state.activeWorkspace).toBe('freelance');
+    document.getElementById('abandon-contract-btn').click();
+    expect(window.engine.currentContract).toBeNull();
+    const toggleBtn = document.getElementById('workspace-toggle-btn');
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn.textContent).toContain('Switch to Employer');
+    toggleBtn.click();
+    expect(window.engine.state.activeWorkspace).toBe('employer');
+
+    document.getElementById('give-notice-btn').click();
+    expect(document.getElementById('give-notice-btn').disabled).toBe(true);
+    document.getElementById('walk-out-btn').click();
+    expect(document.getElementById('employment-banner')).toBeNull();
   });
 });

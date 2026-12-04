@@ -2,10 +2,11 @@ const BUSINESS_PHASE = {
   upgrades: [
     {
       id: 'transition',
-      name: 'Incorporate Consultancy',
-      desc: 'Establish "DevLoop Solutions Ltd." and unlock Phase 2!',
+      name: 'Hire First Employee',
+      desc: 'Hire your first developer and advance to Phase 2 (Manager)! (Requires 50+ Reputation)',
       costCash: 500,
-      costXP: 1000
+      costXP: 1000,
+      reqReputation: 50
     }
   ]
 };
