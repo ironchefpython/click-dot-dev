@@ -198,7 +198,17 @@ const TUTORIAL_STATES = {
     text: "Welcome to your software development journey! Let's start by learning the basics of writing software. First, accept your \"Hello World\" project to start writing code.",
     btnText: "Accept Hello World Project",
     showSkip: true,
-    transition: { event: Events.MODAL_BUTTON, buttonId: 'action', next: 'CODE_COURSE_START' }
+    transitions: [
+      { event: Events.MODAL_BUTTON, buttonId: 'action', next: 'CODE_COURSE_START' },
+      { event: Events.MODAL_BUTTON, buttonId: 'skip', next: 'SKIP_FROM_INTRO' }
+    ]
+  },
+  SKIP_FROM_INTRO: {
+    onEnter(ui) {
+      ui.hideModal();
+      ui.clearHighlights();
+      ui.engine.skipTutorial();
+    }
   },
   CODE_COURSE_START: {
     step: 1,
@@ -207,7 +217,6 @@ const TUTORIAL_STATES = {
       if (ui.engine.state.contractIndex !== 0) {
         ui.engine.loadContract(0);
       }
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('code');
       if (ui.options.initializeProjectFiles) ui.options.initializeProjectFiles();
       if (ui.options.logToConsole) {
@@ -239,7 +248,6 @@ const TUTORIAL_STATES = {
       if (ui.engine.state.contractIndex !== 1) {
         ui.engine.loadContract(1);
       }
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('code');
       if (ui.options.initializeProjectFiles) ui.options.initializeProjectFiles();
       if (ui.options.logToConsole) {
@@ -268,7 +276,6 @@ const TUTORIAL_STATES = {
     step: 2,
     onEnter(ui) {
       ui.hideModal();
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('bugfix');
       if (ui.options.logToConsole) {
         ui.options.logToConsole("[SYSTEM] Course Unit 2: Bugfixing. Click '🐛 Bugfix' to remove discovered bugs.", "success-msg");
@@ -298,7 +305,6 @@ const TUTORIAL_STATES = {
       if (ui.engine.state.contractIndex !== 2) {
         ui.engine.loadContract(2);
       }
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('code');
       if (ui.options.initializeProjectFiles) ui.options.initializeProjectFiles();
       if (ui.options.logToConsole) {
@@ -327,7 +333,6 @@ const TUTORIAL_STATES = {
     step: 3,
     onEnter(ui) {
       ui.hideModal();
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('test');
       if (ui.options.logToConsole) {
         ui.options.logToConsole("[SYSTEM] Course Unit 3: Testing. Click '🔬 Test' to expose hidden bugs.", "success-msg");
@@ -357,7 +362,6 @@ const TUTORIAL_STATES = {
       if (ui.engine.state.contractIndex !== 3) {
         ui.engine.loadContract(3);
       }
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('code');
       if (ui.options.initializeProjectFiles) ui.options.initializeProjectFiles();
       if (ui.options.logToConsole) {
@@ -385,7 +389,6 @@ const TUTORIAL_STATES = {
     step: 4,
     onEnter(ui) {
       ui.hideModal();
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('refactor');
       if (ui.options.logToConsole) {
         ui.options.logToConsole("[SYSTEM] Course Unit 4: Refactoring. Click '🔧 Refactor' to clean codebase.", "success-msg");
@@ -415,7 +418,6 @@ const TUTORIAL_STATES = {
       if (ui.engine.state.contractIndex !== 4) {
         ui.engine.loadContract(4);
       }
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('code');
       if (ui.options.initializeProjectFiles) ui.options.initializeProjectFiles();
       if (ui.options.logToConsole) {
@@ -443,7 +445,6 @@ const TUTORIAL_STATES = {
     step: 5,
     onEnter(ui) {
       ui.hideModal();
-      ui.syncTutorialButtonsUI();
       ui.highlightTaskButton('autotest');
       if (ui.options.logToConsole) {
         ui.options.logToConsole("[SYSTEM] Course Unit 5: Automated Testing. Click '🤖 Unit Tests' to setup a floor.", "success-msg");
@@ -471,7 +472,6 @@ const TUTORIAL_STATES = {
     step: 6,
     onEnter(ui) {
       ui.hideModal();
-      ui.unlockAllTaskButtons();
       ui.clearHighlights();
       
       ui.engine.state.tutorialCompleted = true;
@@ -483,7 +483,6 @@ const TUTORIAL_STATES = {
         ui.engine.loadContract(5);
       }
       
-      if (ui.options.updateProjectUIHeader) ui.options.updateProjectUIHeader();
       if (ui.options.initializeProjectFiles) ui.options.initializeProjectFiles();
       if (ui.options.logToConsole) {
         ui.options.logToConsole("[SYSTEM] Course finished! Contract unlocked: Bakery Website.", "success-msg");
@@ -520,6 +519,10 @@ const TutorialUI = {
   activeListeners: [],
 
   init(engine, options) {
+    if (this.destroy) {
+      this.destroy();
+    }
+    const originalInit = TutorialUI.init;
     const controller = UIUtils.createStateMachine(
       engine,
       options,
@@ -527,29 +530,18 @@ const TutorialUI = {
       STEP_TO_STATE,
       'INTRO'
     );
-    Object.assign(this, controller);
-    this.init();
+    Object.assign(this, controller, { init: originalInit });
+    controller.init.call(this);
   },
 
   showShippingSplash(report) {
-    if (typeof document === 'undefined') return;
-    
-    if (this.currentStateName !== 'COMPLETED') {
+    if (!this.engine || !this.engine.state.tutorialCompleted) {
       return;
     }
 
-    const overlay = document.getElementById("tutorial-overlay");
-    const text = document.getElementById("tutorial-text");
-    const title = document.getElementById("tutorial-title");
-    const btn = document.getElementById("tutorial-action-btn");
-    const skipBtn = document.getElementById("tutorial-skip-btn");
-
-    if (skipBtn) skipBtn.style.display = 'none';
-    if (overlay) overlay.style.display = 'flex';
-
-    if (title) title.textContent = "🎉 Project Successfully Shipped!";
-    if (text) {
-      text.innerHTML = `
+    UIUtils.showModal({
+      title: "🎉 Project Successfully Shipped!",
+      text: `
         <p>Contract "<strong>${report.title}</strong>" has been completed and deployed!</p>
         <div style="margin: 12px 0; padding: 12px; background-color: var(--bg-sidebar); border-radius: 4px; font-family: 'Fira Code', monospace; font-size: 0.8rem; line-height: 1.6;">
           <div>Code Size Shipped: ${report.loc} LOC</div>
@@ -560,44 +552,44 @@ const TutorialUI = {
           <div style="color: var(--color-autotest);">Total XP Gained: +${Math.floor(report.xpPayout)} XP</div>
         </div>
         <p>Ready for your next contract? We have a fresh backlog queue waiting for you.</p>
-      `;
-    }
-    if (btn) {
-      btn.textContent = "Accept Next Contract";
-      btn.onclick = () => {
-        if (overlay) overlay.style.display = 'none';
-        if (this.options.updateProjectUIHeader) this.options.updateProjectUIHeader();
-        if (this.options.initializeProjectFiles) this.options.initializeProjectFiles();
-        if (this.options.logToConsole) {
-          this.options.logToConsole(`[SYSTEM] Loaded new project: ${this.engine.currentContract.title}. Backlog: ${this.engine.currentContract.backlog} Points.`, 'success-msg');
+      `,
+      btnText: "Accept Next Contract",
+      showSkip: false,
+      onAction: () => {
+        UIUtils.hideModal(this.engine);
+        if (this.options && this.options.initializeProjectFiles) {
+          this.options.initializeProjectFiles();
         }
-      };
-    }
+        if (this.options && this.options.logToConsole && this.engine.currentContract) {
+          this.options.logToConsole(
+            `[SYSTEM] Loaded new project: ${this.engine.currentContract.title}. Backlog: ${this.engine.currentContract.backlog} Points.`,
+            'success-msg'
+          );
+        }
+      }
+    }, this.engine);
   },
 
   triggerPhase2Transition() {
-    if (typeof document === 'undefined') return;
-    const overlay = document.getElementById("tutorial-overlay");
-    if (overlay) overlay.style.display = 'flex';
-    
-    const title = document.getElementById("tutorial-title");
-    if (title) title.textContent = "🚀 consultancy phase ready!";
-    
-    const text = document.getElementById("tutorial-text");
-    if (text) {
-      text.innerHTML = `
+    if (!this.engine) {
+      return;
+    }
+
+    UIUtils.showModal({
+      title: "🚀 Consultancy Phase Ready!",
+      text: `
         <p>You have successfully accumulated enough funds and code experience to establish: <strong>DevLoop Solutions Ltd.</strong></p>
         <p style="margin-top: 10px;">Phase 1 (Solo Coder) is complete! In Phase 2, you will step away from the keyboard and hire staff developers and project managers to scale your operations.</p>
-      `;
-    }
-    
-    const btn = document.getElementById("tutorial-action-btn");
-    if (btn) {
-      btn.textContent = "Transition to Phase 2 (Under Construction)";
-      btn.onclick = () => {
-        alert("Congratulations on completing Phase 1! The consultancy stage is currently under development. Stay tuned!");
-      };
-    }
+      `,
+      btnText: "Transition to Phase 2 (Under Construction)",
+      showSkip: false,
+      onAction: () => {
+        UIUtils.hideModal(this.engine);
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert("Congratulations on completing Phase 1! The consultancy stage is currently under development. Stay tuned!");
+        }
+      }
+    }, this.engine);
   }
 };
 
