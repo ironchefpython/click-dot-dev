@@ -144,8 +144,157 @@ const DEVELOPER_PHASE = {
       desc: 'Reduces complexity penalty by 30% and boosts refactor speed.',
       costCash: 200,
       costXP: 400
+    },
+    {
+      id: 'portfolio',
+      name: 'Developer Portfolio',
+      desc: 'Case studies & live demos.\n+40% Seek Work discovery speed.',
+      costCash: 45,
+      costXP: 75
+    },
+    {
+      id: 'network',
+      name: 'Industry Network',
+      desc: 'Warm referrals & meetup contacts.\n+50% Seek Work discovery speed.',
+      costCash: 160,
+      costXP: 300
     }
   ],
+  channels: {
+    public: {
+      id: 'public',
+      label: 'Public Board',
+      minRep: 0,
+      baseRepGain: 2.0,
+      repSoftCap: 15,
+      abandonPenalty: 2.0
+    },
+    consulting: {
+      id: 'consulting',
+      label: 'Consulting Subcontract',
+      minRep: 10,
+      baseRepGain: 5.0,
+      repSoftCap: 50,
+      abandonPenalty: 5.0
+    },
+    corporate: {
+      id: 'corporate',
+      label: 'Direct Corporate',
+      minRep: 35,
+      baseRepGain: 10.0,
+      repSoftCap: Infinity,
+      abandonPenalty: 10.0
+    }
+  },
+  generateContractOpportunity(focus, reputation, idCounter, rng = Math.random) {
+    let channelId = 'public';
+    if (focus === 'corporate' && reputation >= 35) {
+      channelId = 'corporate';
+    } else if ((focus === 'consulting' || focus === 'corporate') && reputation >= 10) {
+      channelId = 'consulting';
+    }
+
+    const channel = DEVELOPER_PHASE.channels[channelId];
+    const titlesByChannel = {
+      public: ['landing-page', 'promo-microsite', 'blog-theme', 'newsletter-form', 'portfolio-site'],
+      consulting: ['client-checkout', 'booking-portal', 'inventory-sync', 'partner-dashboard', 'billing-webhook'],
+      corporate: ['enterprise-sso', 'payments-ledger', 'data-pipeline-ui', 'multi-region-crm', 'compliance-portal']
+    };
+    const pool = titlesByChannel[channelId];
+    const baseName = pool[Math.floor(rng() * pool.length)];
+
+    if (channelId === 'public') {
+      const backlog = 3 + Math.floor(rng() * 3);
+      const difficulty = Number((2.5 + rng() * 1.5).toFixed(1));
+      const complexity = Number((1.1 + rng() * 0.25).toFixed(2));
+      const targetDuration = 28 + backlog * 4;
+      return {
+        id: `opp-contract-${idCounter}`,
+        title: `${baseName}-${idCounter}`,
+        folderName: `📁 ${baseName.replace(/-/g, '_')}`,
+        channel: channelId,
+        channelLabel: channel.label,
+        backlog,
+        difficulty,
+        growthScale: 12,
+        transitionOffset: 3,
+        baseBugRate: 0.01,
+        bugfixClearProb: 0.12,
+        complexity,
+        cashReward: 20 + Math.floor(rng() * 25),
+        xpReward: 30 + Math.floor(rng() * 20),
+        targetDuration,
+        deadlineDuration: Math.round(targetDuration * 1.75),
+        baseRepGain: channel.baseRepGain,
+        repSoftCap: channel.repSoftCap,
+        abandonPenalty: channel.abandonPenalty,
+        isCourse: false,
+        requireBacklogReduction: true,
+        requiredTestCoverage: 99.9
+      };
+    }
+
+    if (channelId === 'consulting') {
+      const backlog = 6 + Math.floor(rng() * 5);
+      const difficulty = Number((4.5 + rng() * 2.0).toFixed(1));
+      const complexity = Number((1.5 + rng() * 1.2).toFixed(2));
+      const targetDuration = 48 + backlog * 5;
+      return {
+        id: `opp-contract-${idCounter}`,
+        title: `${baseName}-${idCounter}`,
+        folderName: `📁 ${baseName.replace(/-/g, '_')}`,
+        channel: channelId,
+        channelLabel: channel.label,
+        backlog,
+        difficulty,
+        growthScale: 24,
+        transitionOffset: 6,
+        baseBugRate: 0.015,
+        bugfixClearProb: 0.10,
+        complexity,
+        cashReward: 120 + Math.floor(rng() * 220),
+        xpReward: 150 + Math.floor(rng() * 180),
+        targetDuration,
+        deadlineDuration: Math.round(targetDuration * 1.75),
+        baseRepGain: channel.baseRepGain,
+        repSoftCap: channel.repSoftCap,
+        abandonPenalty: channel.abandonPenalty,
+        isCourse: false,
+        requireBacklogReduction: true,
+        requiredTestCoverage: 99.9
+      };
+    }
+
+    const isEnterprise = reputation >= 65;
+    const backlog = isEnterprise ? 12 + Math.floor(rng() * 6) : 10 + Math.floor(rng() * 4);
+    const difficulty = Number(((isEnterprise ? 8.0 : 6.8) + rng() * 1.8).toFixed(1));
+    const complexity = Number(((isEnterprise ? 3.0 : 2.2) + rng() * 1.5).toFixed(2));
+    const targetDuration = 75 + backlog * 6;
+    return {
+      id: `opp-contract-${idCounter}`,
+      title: `${baseName}-${idCounter}`,
+      folderName: `📁 ${baseName.replace(/-/g, '_')}`,
+      channel: channelId,
+      channelLabel: isEnterprise ? 'Enterprise Corporate' : channel.label,
+      backlog,
+      difficulty,
+      growthScale: isEnterprise ? 40 : 32,
+      transitionOffset: isEnterprise ? 9 : 8,
+      baseBugRate: isEnterprise ? 0.025 : 0.02,
+      bugfixClearProb: 0.10,
+      complexity,
+      cashReward: isEnterprise ? (1400 + Math.floor(rng() * 1000)) : (650 + Math.floor(rng() * 450)),
+      xpReward: isEnterprise ? (1400 + Math.floor(rng() * 700)) : (700 + Math.floor(rng() * 400)),
+      targetDuration,
+      deadlineDuration: Math.round(targetDuration * 1.75),
+      baseRepGain: isEnterprise ? 14.0 : channel.baseRepGain,
+      repSoftCap: channel.repSoftCap,
+      abandonPenalty: channel.abandonPenalty,
+      isCourse: false,
+      requireBacklogReduction: true,
+      requiredTestCoverage: 99.9
+    };
+  },
   generateProceduralContract(index) {
     const buzzwords = ["AI-Wrapper", "Web3-Wallet", "LLM-Orchestrator", "Quantum-Ledger", "Kubernetes-Config", "No-Code-SaaS"];
     const name = buzzwords[index % buzzwords.length].toLowerCase() + `-v${Math.floor(index/6) + 1}`;

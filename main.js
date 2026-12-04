@@ -18,7 +18,8 @@ const TASK_DEFS = [
   { id: 'test', label: 'Test', icon: '🔬' },
   { id: 'bugfix', label: 'Bugfix', icon: '🐛' },
   { id: 'refactor', label: 'Refactor', icon: '🔧' },
-  { id: 'autotest', label: 'Unit Tests', icon: '🤖' }
+  { id: 'autotest', label: 'Unit Tests', icon: '🤖' },
+  { id: 'seek-work', label: 'Seek Work', icon: '🔍' }
 ];
 
 const COMPLEXITY_WARNINGS = {
@@ -80,7 +81,7 @@ function highlightSyntax(text, task) {
 function generateStatsContent(state, currentRank, speedMultiplier) {
   const lines = [];
   lines.push('========================================================================');
-  lines.push('|                   SOLO CODER - CAREER RANK SHEET                     |');
+  lines.push('|                   SOLO DEVELOPER - CAREER RANK SHEET                 |');
   lines.push('========================================================================');
   lines.push('| STATUS | RANK NAME            | XP RANGE   | CODING SPEED MULTIPLIER |');
   lines.push('------------------------------------------------------------------------');
@@ -120,6 +121,7 @@ function generateStatsContent(state, currentRank, speedMultiplier) {
   lines.push('========================================================================');
   lines.push(`CURRENT KNOWLEDGE: ${state.xp.toFixed(1)} XP`);
   lines.push(`CURRENT RANK: ${currentRank}`);
+  lines.push(`CURRENT REPUTATION: ${state.reputation.toFixed(1)} (${state.reputationTier})`);
   lines.push(`CURRENT SPEED MULTIPLIER: ${(speedMultiplier !== undefined ? speedMultiplier : 1.0).toFixed(2)}x`);
   lines.push('========================================================================');
 
@@ -150,7 +152,7 @@ function generateUpgradesContent(state, tutorialPhase, developerPhase, businessP
 
   appendUpgradeGroup('[TUTORIAL PHASE UPGRADES]', tutorialPhase && tutorialPhase.upgrades);
   appendUpgradeGroup('[DEVELOPER PHASE UPGRADES]', developerPhase && developerPhase.upgrades);
-  appendUpgradeGroup('[BUSINESS PHASE UPGRADES]', businessPhase && businessPhase.upgrades);
+  appendUpgradeGroup('[PHASE 2 TRANSITION]', businessPhase && businessPhase.upgrades);
 
   lines[lines.length - 1] = '========================================================================';
   return lines;
@@ -189,11 +191,27 @@ function buildUiState(engine) {
     ...engine.state,
     currentContract: engine.currentContract,
     rank: engine.getRank(),
+    reputationTier: engine.getReputationTier(),
     isShipReady: engine.isShipReady(),
     codingSpeedMultiplier: engine.getCodingSpeedMultiplier(),
     bugRate: engine.getCurrentBugRate(),
     xpRate: engine.xpRate || 0.0,
-    isBacklogReductionPending: engine.isBacklogReductionPending()
+    isBacklogReductionPending: engine.isBacklogReductionPending(),
+    contractBoard: [...(engine.state.contractBoard || [])],
+    jobBoard: [...(engine.state.jobBoard || [])],
+    applications: (engine.state.applications || []).map(a => ({ ...a })),
+    activeApplication: engine.state.activeApplication ? { ...engine.state.activeApplication } : null,
+    activePosition: engine.state.activePosition
+      ? {
+          ...engine.state.activePosition,
+          taskQueue: [...engine.state.activePosition.taskQueue],
+          activeTicket: engine.state.activePosition.activeTicket ? { ...engine.state.activePosition.activeTicket } : null
+        }
+      : null,
+    activeInterview: engine.state.activeInterview ? { ...engine.state.activeInterview } : null,
+    interviewGoalProgress: engine.getInterviewGoalProgress(),
+    activeTicketProgress: engine.getActiveTicketProgress(),
+    hasFreelanceContract: engine.hasActiveFreelanceContract()
   };
 }
 
@@ -240,6 +258,10 @@ const Header = ({ state, tickData, activeTab }) => {
           <span class="xp-label">${state.tutorialStep < 6 ? 'LEARNING:' : 'KNOWLEDGE:'}</span>
           <span class="xp-value">${Math.floor(state.xp)} XP</span>
           <span class="xp-rate">(+${displayedXpRate.toFixed(1)}/s)</span>
+        </div>
+        <div class="xp-badge rep-badge">
+          <span class="xp-label">REP:</span>
+          <span id="rep-value" class="xp-value rep-value">${state.reputation.toFixed(1)} · ${state.reputationTier}</span>
         </div>
         <div class="xp-badge rank-badge">
           <span class="xp-label">RANK:</span>
@@ -397,30 +419,54 @@ const Terminal = ({ consoleOutput, consoleOutputRef }) => html`
   </section>
 `;
 
-const TaskSelector = ({ activeTask, disabledTasks, highlightedTask, onSelectTask }) => html`
-  <div class="dash-section">
-    <div class="section-title">SELECT TASK</div>
-    <div class="task-radio-group sidebar-task-group">
-      ${TASK_DEFS.map(taskDef => {
-        const disabled = Boolean(disabledTasks[taskDef.id]);
-        const highlighted = highlightedTask === taskDef.id;
-        return html`
-          <label key=${taskDef.id} class="task-radio-btn task-${taskDef.id} ${disabled ? 'locked' : ''} ${highlighted ? 'highlight-btn' : ''}">
-            <input
-              type="radio"
-              name="active-task"
-              value=${taskDef.id}
-              checked=${activeTask === taskDef.id}
-              disabled=${disabled}
-              onChange=${() => onSelectTask(taskDef.id)}
-            />
-            <span class="radio-label">${taskDef.icon} ${taskDef.label}</span>
-          </label>
-        `;
-      })}
+const TaskSelector = ({
+  state,
+  disabledTasks,
+  highlightedTask,
+  onSelectTask,
+  onCancelApply
+}) => {
+  const activeApp = state.activeApplication;
+  const applyPct = activeApp && activeApp.duration > 0
+    ? Math.min(100, (activeApp.elapsed / activeApp.duration) * 100)
+    : 0;
+
+  return html`
+    <div class="dash-section">
+      <div class="section-title">SELECT TASK</div>
+      <div class="task-radio-group sidebar-task-group">
+        ${TASK_DEFS.map(taskDef => {
+          const disabled = Boolean(disabledTasks[taskDef.id]);
+          const highlighted = highlightedTask === taskDef.id;
+          return html`
+            <label key=${taskDef.id} class="task-radio-btn task-${taskDef.id} ${disabled ? 'locked' : ''} ${highlighted ? 'highlight-btn' : ''}">
+              <input
+                type="radio"
+                name="active-task"
+                value=${taskDef.id}
+                checked=${state.activeTask === taskDef.id}
+                disabled=${disabled}
+                onChange=${() => onSelectTask(taskDef.id)}
+              />
+              <span class="radio-label">${taskDef.icon} ${taskDef.label}</span>
+            </label>
+          `;
+        })}
+      </div>
+      ${activeApp ? html`
+        <div id="apply-progress-card" class="apply-progress-card">
+          <div class="hud-header-row">
+            <span class="hud-meta">Applying to ${activeApp.job.company} (${activeApp.elapsed.toFixed(1)}s / ${activeApp.duration.toFixed(1)}s)</span>
+            <button class="career-btn danger" style="flex: 0; padding: 2px 6px;" onClick=${onCancelApply}>Cancel</button>
+          </div>
+          <div class="progress-bar-container">
+            <div class="progress-bar cyan" style="width: ${applyPct}%"></div>
+          </div>
+        </div>
+      ` : null}
     </div>
-  </div>
-`;
+  `;
+};
 
 const MetricsGrid = ({ state, formulas }) => {
   const compDisplay = getComplexityDisplay(state.complexity);
@@ -527,10 +573,13 @@ const UpgradesList = ({ state, tutorialPhase, developerPhase, businessPhase, onB
       <div class="section-title">KNOWLEDGE UPGRADES</div>
       <div id="upgrades-list" class="upgrades-list">
         ${unpurchased.map(upg => {
-          const isAffordable = state.cash >= upg.costCash && state.xp >= upg.costXP;
+          const isAffordable = state.cash >= upg.costCash
+            && state.xp >= upg.costXP
+            && state.reputation >= (upg.reqReputation || 0);
           let costStr = '';
           if (upg.costCash > 0) costStr += `$${upg.costCash}\n`;
-          if (upg.costXP > 0) costStr += `${upg.costXP} XP`;
+          if (upg.costXP > 0) costStr += `${upg.costXP} XP\n`;
+          if (upg.reqReputation > 0) costStr += `${upg.reqReputation} Rep`;
           return html`
             <div
               key=${upg.id}
@@ -538,10 +587,184 @@ const UpgradesList = ({ state, tutorialPhase, developerPhase, businessPhase, onB
               onClick=${() => { if (isAffordable) onBuyUpgrade(upg, false); }}
             >
               <div class="upgrade-info"><div class="upgrade-name">${upg.name}</div><div class="upgrade-desc">${upg.desc}</div></div>
-              <button class="upgrade-cost-btn" disabled=${!isAffordable}>${costStr}</button>
+              <button class="upgrade-cost-btn" disabled=${!isAffordable}>${costStr.trim()}</button>
             </div>
           `;
         })}
+      </div>
+    </div>
+  `;
+};
+
+const OpportunitiesModal = ({
+  isOpen,
+  tab,
+  state,
+  onClose,
+  onSelectTab,
+  onSetFocus,
+  onToggleSeekWork,
+  onAcceptContract,
+  onApplyJob,
+  onCancelApply,
+  onAbandonApp,
+  onStartInterview,
+  onAcceptOffer
+}) => {
+  if (!isOpen) return null;
+
+  const focusOptions = [
+    { id: 'general', label: 'Entry & Public (0+ Rep)', minRep: 0 },
+    { id: 'consulting', label: 'Consulting Firms (10+ Rep)', minRep: 10 },
+    { id: 'corporate', label: 'Direct Corporate (35+ Rep)', minRep: 35 }
+  ];
+
+  const isSeeking = state.activeTask === 'seek-work';
+  const seekPct = Math.min(100, (state.seekWorkProgress || 0) * 100);
+  const activeApp = state.activeApplication;
+  const applyPct = activeApp && activeApp.duration > 0
+    ? Math.min(100, (activeApp.elapsed / activeApp.duration) * 100)
+    : 0;
+
+  return html`
+    <div id="opportunities-overlay" class="tutorial-overlay" style="display: flex;" onClick=${onClose}>
+      <div class="tutorial-box opportunities-box" onClick=${(e) => e.stopPropagation()}>
+        <div class="hud-header-row">
+          <h3 style="border-bottom: none; padding-bottom: 0;">💼 Work Opportunities & Career Hub</h3>
+          <button class="career-btn" style="flex: 0;" onClick=${onClose}>Close</button>
+        </div>
+
+        <div class="opp-focus-bar">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            ${focusOptions.map(opt => {
+              const locked = state.reputation < opt.minRep;
+              const active = state.seekWorkFocus === opt.id;
+              return html`
+                <button
+                  key=${opt.id}
+                  class="career-btn ${active ? 'primary' : ''}"
+                  style="flex: 0;"
+                  disabled=${locked}
+                  onClick=${() => onSetFocus(opt.id)}
+                >
+                  ${opt.label}
+                </button>
+              `;
+            })}
+          </div>
+          <button
+            id="modal-seek-work-btn"
+            class="career-btn ${isSeeking ? 'primary' : ''}"
+            style="flex: 0;"
+            disabled=${state.activeWorkspace === 'interview'}
+            onClick=${onToggleSeekWork}
+          >
+            ${isSeeking ? `Seeking (${Math.round(seekPct)}%)` : '🔍 Seek Work'}
+          </button>
+        </div>
+
+        ${activeApp ? html`
+          <div class="apply-progress-card">
+            <div class="hud-header-row">
+              <span class="hud-meta">Applying to ${activeApp.job.company} (${activeApp.elapsed.toFixed(1)}s / ${activeApp.duration.toFixed(1)}s)</span>
+              <button class="career-btn danger" style="flex: 0; padding: 2px 6px;" onClick=${onCancelApply}>Cancel</button>
+            </div>
+            <div class="progress-bar-container">
+              <div class="progress-bar cyan" style="width: ${applyPct}%"></div>
+            </div>
+          </div>
+        ` : null}
+
+        <div class="opp-tabs">
+          <button class="opp-tab-btn ${tab === 'contracts' ? 'active' : ''}" onClick=${() => onSelectTab('contracts')}>
+            Contracts (${state.contractBoard.length})
+          </button>
+          <button class="opp-tab-btn ${tab === 'jobs' ? 'active' : ''}" onClick=${() => onSelectTab('jobs')}>
+            Job Board (${state.jobBoard.length})
+          </button>
+          <button class="opp-tab-btn ${tab === 'applications' ? 'active' : ''}" onClick=${() => onSelectTab('applications')}>
+            Applications (${state.applications.length})
+          </button>
+        </div>
+
+        <div class="opp-list">
+          ${tab === 'contracts' ? (
+            state.contractBoard.length === 0
+              ? html`<div class="empty-upgrades">No contracts discovered yet. Run <strong>Seek Work</strong> to find freelance gigs.</div>`
+              : html`
+                  ${state.hasFreelanceContract ? html`
+                    <div class="hud-meta" style="margin-bottom: 4px; color: var(--color-bugfix);">Finish or abandon your active freelance contract before accepting another.</div>
+                  ` : null}
+                  ${state.contractBoard.map(c => html`
+                    <div key=${c.id} class="opp-item">
+                      <div class="opp-item-info">
+                        <div class="opp-item-title">${c.title} <span class="hud-meta">(${c.channelLabel})</span></div>
+                        <div class="opp-item-sub">
+                          Backlog: ${c.backlog} Pts · Complexity: ${c.complexity}x · Par: ${c.targetDuration}s · Reward: $${c.cashReward} + ${c.xpReward} XP
+                        </div>
+                      </div>
+                      <div class="opp-item-actions">
+                        <button class="career-btn primary" disabled=${state.hasFreelanceContract} onClick=${() => onAcceptContract(c.id)}>Accept</button>
+                      </div>
+                    </div>
+                  `)}
+                `
+          ) : null}
+
+          ${tab === 'jobs' ? (
+            state.jobBoard.length === 0
+              ? html`<div class="empty-upgrades">No job postings discovered yet. Run <strong>Seek Work</strong> to uncover openings.</div>`
+              : state.jobBoard.map(j => html`
+                  <div key=${j.id} class="opp-item">
+                    <div class="opp-item-info">
+                      <div class="opp-item-title">${j.title} <span class="hud-meta">at ${j.company}</span></div>
+                      <div class="opp-item-sub">
+                        ${j.type === 'contract' ? `Contract (${j.termTickets} tickets)` : 'Full-Time'}
+                        ${j.isManagerRole ? ' · Phase 2 Manager Role' : ` · $${j.ticketCash} + ${j.ticketXP} XP / ticket`}
+                        · Apply time: ~${j.applyDuration.toFixed(1)}s
+                      </div>
+                    </div>
+                    <div class="opp-item-actions">
+                      <button
+                        class="career-btn primary"
+                        disabled=${Boolean(state.activeApplication) || state.activeWorkspace === 'interview'}
+                        onClick=${() => onApplyJob(j.id)}
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  </div>
+                `)
+          ) : null}
+
+          ${tab === 'applications' ? (
+            state.applications.length === 0
+              ? html`<div class="empty-upgrades">No active applications. Apply to postings from the Job Board.</div>`
+              : state.applications.map(app => html`
+                  <div key=${app.id} class="opp-item">
+                    <div class="opp-item-info">
+                      <div class="opp-item-title">
+                        ${app.job.title} — ${app.job.company}
+                        <span class="status-badge ${app.status}">${app.status.replace(/_/g, ' ')}</span>
+                      </div>
+                      <div class="opp-item-sub">
+                        ${app.job.type === 'contract' ? 'Contract' : 'Full-Time'}
+                        · Coding Interviews: ${app.roundsCompleted} / ${app.roundsTotal} completed
+                      </div>
+                    </div>
+                    <div class="opp-item-actions">
+                      ${app.status === 'ready_to_interview' ? html`
+                        <button class="career-btn primary" onClick=${() => onStartInterview(app.id)}>Start Interview</button>
+                      ` : null}
+                      ${app.status === 'offer' ? html`
+                        <button class="career-btn primary" onClick=${() => onAcceptOffer(app.id)}>Accept Offer</button>
+                      ` : null}
+                      <button class="career-btn danger" onClick=${() => onAbandonApp(app.id)}>Abandon</button>
+                    </div>
+                  </div>
+                `)
+          ) : null}
+        </div>
       </div>
     </div>
   `;
@@ -590,11 +813,14 @@ const App = () => {
     let initialGameState = {
       xp: 0, cash: 0, loc: 0, hiddenBugs: 0, revealedBugs: 0, backlog: 0, featurePoints: 0, bugPoints: 0,
       testCoverage: 0, testCoverageFloor: 0, minLoc: 0, complexity: 1.0, manualTestFactor: 1.0, activeTask: 'idle',
-      taskFatigue: { idle: 0, code: 0, test: 0, bugfix: 0, refactor: 0, autotest: 0 },
-      taskTimeSpent: { idle: 0, code: 0, test: 0, bugfix: 0, refactor: 0, autotest: 0 },
+      taskFatigue: { idle: 0, code: 0, test: 0, bugfix: 0, refactor: 0, autotest: 0, 'seek-work': 0, apply: 0 },
+      taskTimeSpent: { idle: 0, code: 0, test: 0, bugfix: 0, refactor: 0, autotest: 0, 'seek-work': 0, apply: 0 },
       purchasedUpgrades: [], tutorialStep: 0, codeValue: 0, contractIndex: -1,
       bugIntroProgress: 0.0, revealedBugProgress: 0.0, bugfixClearProgress: 0.0, featureCompleteProgress: 0.0,
-      revealProgress: 0.0, bugfixProgress: 0.0, bugfixBacklogProgress: 0.0
+      revealProgress: 0.0, bugfixProgress: 0.0, bugfixBacklogProgress: 0.0,
+      reputation: 0, activeWorkspace: 'freelance', seekWorkFocus: 'general', seekWorkProgress: 0,
+      contractElapsedTime: 0, contractBoard: [], jobBoard: [], applications: [],
+      activeApplication: null, activePosition: null, activeInterview: null
     };
 
     const cond = hashKey && startingConditions[hashKey];
@@ -603,7 +829,7 @@ const App = () => {
         ...initialGameState,
         ...cond,
         purchasedUpgrades: cond.purchasedUpgrades ? [...cond.purchasedUpgrades] : [],
-        taskTimeSpent: cond.taskTimeSpent ? { ...cond.taskTimeSpent } : initialGameState.taskTimeSpent
+        taskTimeSpent: cond.taskTimeSpent ? { ...initialGameState.taskTimeSpent, ...cond.taskTimeSpent } : initialGameState.taskTimeSpent
       };
     }
 
@@ -621,6 +847,8 @@ const App = () => {
     { id: 2, text: "Run 'npm run start' to begin.", className: 'system-msg' }
   ]);
   const [modalConfig, setModalConfig] = useState(null);
+  const [opportunitiesOpen, setOpportunitiesOpen] = useState(false);
+  const [opportunitiesTab, setOpportunitiesTab] = useState('contracts');
   const [highlightedTask, setHighlightedTask] = useState(null);
   const [folderOpen, setFolderOpen] = useState(true);
   const [gameFolderOpen, setGameFolderOpen] = useState(true);
@@ -687,6 +915,10 @@ const App = () => {
     const updateFile = (fileName, targetLines, genFn) => {
       const file = filesContentRef.current[fileName];
       const task = FILES_DEF[fileName].task;
+      if (file.totalGenerated > targetLines) {
+        file.content = [];
+        file.totalGenerated = 0;
+      }
       while (file.totalGenerated < targetLines) {
         const text = genFn();
         file.content.push({
@@ -702,8 +934,8 @@ const App = () => {
     };
     updateFile('main.js', Math.floor(s.loc), lineGens.code);
     updateFile('grammar-testing.js', Math.floor(s.testCoverage / 2), lineGens.test);
-    updateFile('bugfix.log', Math.floor(s.taskTimeSpent.bugfix * 2), lineGens.bugfix);
-    updateFile('refactor.diff', Math.floor(s.taskTimeSpent.refactor * 2), lineGens.refactor);
+    updateFile('bugfix.log', Math.floor((s.taskTimeSpent.bugfix || 0) * 2), lineGens.bugfix);
+    updateFile('refactor.diff', Math.floor((s.taskTimeSpent.refactor || 0) * 2), lineGens.refactor);
     updateFile('jest.config.js', Math.floor(s.testCoverageFloor / 2), lineGens.autotest);
   }, [lineGens]);
 
@@ -754,7 +986,91 @@ const App = () => {
       pushConsole(`  - Refactor: ${times.refactor.toFixed(2)}s`, 'system-msg');
       pushConsole(`  - Unit Tests: ${times.autotest.toFixed(2)}s`, 'system-msg');
     };
-    const onProjectShipped = () => {
+    const onProjectShipped = () => syncState();
+    const onOpportunitiesFound = (data) => {
+      pushConsole(`[SEEK WORK] Found ${data.contracts.length} contract(s) and ${data.jobs.length} job posting(s).`, 'success-msg');
+      syncState();
+    };
+    const onContractAccepted = (data) => {
+      initializeProjectFiles();
+      pushConsole(`[CONTRACT] Accepted ${data.contract.title} (${data.contract.channelLabel || 'Freelance'}).`, 'success-msg');
+      syncState();
+    };
+    const onContractAbandoned = (data) => {
+      initializeProjectFiles();
+      pushConsole(`[CONTRACT] Abandoned ${data.title} (${data.repDelta.toFixed(1)} Rep).`, 'error-msg');
+      syncState();
+    };
+    const onApplicationUpdated = (data) => {
+      const app = data.application;
+      if (app && data.type === 'transition') {
+        const cls = app.status === 'offer' || app.status === 'ready_to_interview' ? 'success-msg' : 'error-msg';
+        pushConsole(`[APPLICATION] ${app.job.title} @ ${app.job.company}: ${app.status.replace(/_/g, ' ')}.`, cls);
+      }
+      syncState();
+    };
+    const onInterviewStarted = (data) => {
+      initializeProjectFiles();
+      pushConsole(`[INTERVIEW] Started Round ${data.interview.roundIndex}/${data.interview.roundsTotal} for ${data.interview.company}.`, 'system-msg');
+      syncState();
+    };
+    const onInterviewRoundCompleted = (data) => {
+      initializeProjectFiles();
+      pushConsole(`[INTERVIEW] Submitted ${data.company} Round ${data.roundIndex}/${data.roundsTotal}: ${(data.score * 100).toFixed(0)}% score.`, 'success-msg');
+      syncState();
+    };
+    const onPositionStarted = (data) => {
+      initializeProjectFiles();
+      pushConsole(`[HIRED] Joined ${data.position.company} as ${data.position.title}.`, 'success-msg');
+      syncState();
+    };
+    const onTicketCompleted = (data) => {
+      pushConsole(`[TICKET] Completed ${data.ticket.title}: +$${data.cashGain.toFixed(2)}, +${Math.floor(data.xpGain)} XP, +${data.repGain.toFixed(1)} Rep.`, 'success-msg');
+      syncState();
+    };
+    const onPositionEnded = (data) => {
+      initializeProjectFiles();
+      const labels = {
+        fired: 'Terminated by Employer',
+        walked_out: 'Walked Out of Position',
+        notice_completed: 'Notice Period Completed',
+        contract_completed: 'Contract Term Completed'
+      };
+      const repStr = data.repDelta !== 0 ? `${data.repDelta > 0 ? '+' : ''}${data.repDelta.toFixed(1)} Rep` : 'No Reputation penalty';
+      setModalConfig({
+        title: labels[data.reason] || 'Employment Ended',
+        text: `<p>Your role as <strong>${data.title}</strong> at <strong>${data.company}</strong> has ended.</p><p style="margin-top: 8px;">Tickets Completed: ${data.ticketsCompleted} · Reputation Impact: <strong>${repStr}</strong></p>`,
+        btnText: 'Continue',
+        showSkip: false,
+        onAction: () => setModalConfig(null)
+      });
+      pushConsole(`[EMPLOYMENT] ${labels[data.reason] || data.reason} at ${data.company} (${repStr}).`, data.repDelta < 0 ? 'error-msg' : 'success-msg');
+      syncState();
+    };
+    const onPromotionOffered = (data) => {
+      setModalConfig({
+        title: '🎉 Promotion Offered: Engineering Manager',
+        text: `<p><strong>${data.company}</strong> wants to promote you from <strong>${data.fromTitle}</strong> to <strong>${data.toTitle}</strong>!</p><p style="margin-top: 8px;">Accepting advances you to Phase 2 (Manager).</p>`,
+        btnText: 'Accept Promotion (Phase 2)',
+        skipText: 'Decline',
+        showSkip: true,
+        onAction: () => {
+          setModalConfig(null);
+          engine.acceptPromotion();
+        },
+        onSkip: () => {
+          setModalConfig(null);
+          engine.declinePromotion();
+        }
+      });
+      syncState();
+    };
+    const onPhase2Triggered = (data) => {
+      if (!TutorialUI.engine) {
+        TutorialUI.engine = engine;
+        TutorialUI.options = options;
+      }
+      TutorialUI.triggerPhase2Transition(data.origin);
       syncState();
     };
 
@@ -765,6 +1081,17 @@ const App = () => {
     engine.addEventListener(Events.COMPLEXITY_THRESHOLD_REACHED, onComplexityThreshold);
     engine.addEventListener(Events.SHIPPABLE, onShippable);
     engine.addEventListener(Events.PROJECT_SHIPPED, onProjectShipped);
+    engine.addEventListener(Events.OPPORTUNITIES_FOUND, onOpportunitiesFound);
+    engine.addEventListener(Events.CONTRACT_ACCEPTED, onContractAccepted);
+    engine.addEventListener(Events.CONTRACT_ABANDONED, onContractAbandoned);
+    engine.addEventListener(Events.APPLICATION_UPDATED, onApplicationUpdated);
+    engine.addEventListener(Events.INTERVIEW_STARTED, onInterviewStarted);
+    engine.addEventListener(Events.INTERVIEW_ROUND_COMPLETED, onInterviewRoundCompleted);
+    engine.addEventListener(Events.POSITION_STARTED, onPositionStarted);
+    engine.addEventListener(Events.TICKET_COMPLETED, onTicketCompleted);
+    engine.addEventListener(Events.POSITION_ENDED, onPositionEnded);
+    engine.addEventListener(Events.PROMOTION_OFFERED, onPromotionOffered);
+    engine.addEventListener(Events.PHASE_2_TRIGGERED, onPhase2Triggered);
 
     const cond = hashKey && startingConditions[hashKey];
     if (cond) {
@@ -847,6 +1174,17 @@ const App = () => {
       engine.removeEventListener(Events.COMPLEXITY_THRESHOLD_REACHED, onComplexityThreshold);
       engine.removeEventListener(Events.SHIPPABLE, onShippable);
       engine.removeEventListener(Events.PROJECT_SHIPPED, onProjectShipped);
+      engine.removeEventListener(Events.OPPORTUNITIES_FOUND, onOpportunitiesFound);
+      engine.removeEventListener(Events.CONTRACT_ACCEPTED, onContractAccepted);
+      engine.removeEventListener(Events.CONTRACT_ABANDONED, onContractAbandoned);
+      engine.removeEventListener(Events.APPLICATION_UPDATED, onApplicationUpdated);
+      engine.removeEventListener(Events.INTERVIEW_STARTED, onInterviewStarted);
+      engine.removeEventListener(Events.INTERVIEW_ROUND_COMPLETED, onInterviewRoundCompleted);
+      engine.removeEventListener(Events.POSITION_STARTED, onPositionStarted);
+      engine.removeEventListener(Events.TICKET_COMPLETED, onTicketCompleted);
+      engine.removeEventListener(Events.POSITION_ENDED, onPositionEnded);
+      engine.removeEventListener(Events.PROMOTION_OFFERED, onPromotionOffered);
+      engine.removeEventListener(Events.PHASE_2_TRIGGERED, onPhase2Triggered);
       if (TutorialUI && TutorialUI.engine === engine) {
         if (TutorialUI.destroy) TutorialUI.destroy();
         TutorialUI.engine = null;
@@ -890,20 +1228,11 @@ const App = () => {
       if (engine.buyTutorialUpgrade(upg.id)) {
         pushConsole(`[UPGRADE] Installed: ${upg.name}`, 'success-msg');
       }
-    } else {
-      if (engine.buyUpgrade(upg.id)) {
-        pushConsole(`[UPGRADE] Purchased: ${upg.name}`, 'success-msg');
-        if (upg.id === 'transition') {
-          if (!TutorialUI.engine) {
-            TutorialUI.engine = engine;
-            TutorialUI.options = { initializeProjectFiles, logToConsole: pushConsole };
-          }
-          TutorialUI.triggerPhase2Transition();
-        }
-      }
+    } else if (engine.buyUpgrade(upg.id)) {
+      pushConsole(`[UPGRADE] Purchased: ${upg.name}`, 'success-msg');
     }
     syncState();
-  }, [TutorialUI, initializeProjectFiles, pushConsole, syncState]);
+  }, [pushConsole, syncState]);
 
   const shipProject = useCallback(() => {
     const engine = engineRef.current;
@@ -946,18 +1275,26 @@ const App = () => {
   const isTestUnlocked = state.tutorialStep >= 6 || state.tutorialStep >= 3;
   const isRefactorUnlocked = state.tutorialStep >= 6 || state.tutorialStep >= 4;
   const isAutotestUnlocked = state.tutorialStep >= 6 || state.tutorialStep >= 5;
+  const isSeekWorkUnlocked = state.tutorialStep >= 6 && state.activeWorkspace !== 'interview';
 
   const initialComplexity = state.currentContract && state.currentContract.complexity !== undefined
     ? state.currentContract.complexity
     : 1.0;
 
+  const isEmployerLocked = state.activeWorkspace === 'employer' && Boolean(state.activePosition);
+  const assignedTask = isEmployerLocked && state.activePosition.activeTicket
+    ? state.activePosition.activeTicket.assignedTask
+    : null;
+
+  const hasContract = Boolean(state.currentContract);
   const disabledTasks = {
     idle: false,
-    code: !isCodeUnlocked || state.backlog <= 0.05,
-    bugfix: !isBugfixUnlocked || state.revealedBugs <= 0.05,
-    test: !isTestUnlocked || state.isBacklogReductionPending || state.testCoverage >= 100.0,
-    refactor: !isRefactorUnlocked || state.isBacklogReductionPending || state.complexity <= Math.min(initialComplexity, 1.5),
-    autotest: !isAutotestUnlocked || state.testCoverageFloor >= (state.purchasedUpgrades.includes('git-workflow') ? 95 : 90)
+    'seek-work': !isSeekWorkUnlocked,
+    code: !hasContract || !isCodeUnlocked || (isEmployerLocked && assignedTask !== 'code') || state.backlog <= 0.05,
+    bugfix: !hasContract || !isBugfixUnlocked || (isEmployerLocked && assignedTask !== 'bugfix') || state.revealedBugs <= 0.05,
+    test: !hasContract || !isTestUnlocked || (isEmployerLocked && assignedTask !== 'test') || (!isEmployerLocked && state.isBacklogReductionPending) || state.testCoverage >= 100.0,
+    refactor: !hasContract || !isRefactorUnlocked || (isEmployerLocked && assignedTask !== 'refactor') || (!isEmployerLocked && state.isBacklogReductionPending) || state.complexity <= Math.min(initialComplexity, 1.5),
+    autotest: !hasContract || !isAutotestUnlocked || (isEmployerLocked && assignedTask !== 'autotest') || state.testCoverageFloor >= (state.purchasedUpgrades.includes('git-workflow') ? 95 : 90)
   };
 
   const courseContracts = TUTORIAL_PHASE ? TUTORIAL_PHASE.contracts : [];
@@ -966,6 +1303,10 @@ const App = () => {
   const codebaseValueDisplay = isCourse && courseIdx >= 0
     ? `${courseIdx + 1} of ${courseContracts.length}`
     : `$${state.codeValue.toFixed(2)}`;
+
+  const oppCount = state.contractBoard.length
+    + state.jobBoard.length
+    + state.applications.filter(a => a.status === 'ready_to_interview' || a.status === 'offer').length;
 
   return html`
     <${Header} state=${state} tickData=${tickData} activeTab=${activeTab} />
@@ -1000,17 +1341,109 @@ const App = () => {
 
       <aside class="ide-dashboard">
         <div class="dash-section">
-          <div class="code-value-card">
-            <div class="metric-label">${isCourse ? 'TUTORIAL PROJECT' : 'CODEBASE VALUE'}</div>
-            <div class="value-glowing">${codebaseValueDisplay}</div>
-            <button class="ship-btn" disabled=${!state.isShipReady} onClick=${shipProject}>Ship Project</button>
-          </div>
+          ${state.activeWorkspace === 'interview' && state.activeInterview ? html`
+            <div id="interview-hud" class="interview-card">
+              <div class="hud-header-row">
+                <span class="hud-title">Coding Interview · Round ${state.activeInterview.roundIndex}/${state.activeInterview.roundsTotal}</span>
+                <span id="interview-timer" class="interview-timer">${Math.ceil(state.activeInterview.timeRemaining)}s</span>
+              </div>
+              <div class="hud-meta">${state.activeInterview.company} — ${state.activeInterview.prompt.title}</div>
+              <div class="hud-meta">${state.activeInterview.prompt.description}</div>
+              <div class="progress-bar-container">
+                <div class="progress-bar cyan" style="width: ${Math.round(state.interviewGoalProgress * 100)}%"></div>
+              </div>
+              <div class="career-action-row">
+                <button id="interview-submit-btn" class="career-btn primary" onClick=${() => { engineRef.current.submitInterviewRound(); syncState(); }}>
+                  Submit Solution
+                </button>
+                <button id="interview-withdraw-btn" class="career-btn danger" onClick=${() => { engineRef.current.withdrawInterview(); syncState(); }}>
+                  Withdraw
+                </button>
+              </div>
+            </div>
+          ` : html`
+            <div class="code-value-card">
+              <div class="metric-label">
+                ${isCourse ? 'TUTORIAL PROJECT' : (state.activeWorkspace === 'employer' ? 'EMPLOYER CODEBASE' : (state.currentContract ? 'CODEBASE VALUE' : 'NO ACTIVE CONTRACT'))}
+              </div>
+              <div class="value-glowing">
+                ${state.activeWorkspace === 'employer' ? `${Math.floor(state.loc)} LOC` : (state.currentContract ? codebaseValueDisplay : '—')}
+              </div>
+              ${state.activeWorkspace === 'freelance' && state.currentContract ? html`
+                <button class="ship-btn" disabled=${!state.isShipReady} onClick=${shipProject}>Ship Project</button>
+              ` : null}
+              ${!isCourse && state.activeWorkspace === 'freelance' && state.currentContract ? html`
+                <div class="career-action-row">
+                  <button id="abandon-contract-btn" class="career-btn danger" onClick=${() => { engineRef.current.abandonContract(); syncState(); }}>
+                    Abandon Contract
+                  </button>
+                </div>
+              ` : null}
+            </div>
+          `}
+
+          ${state.tutorialStep >= 6 && state.activeWorkspace !== 'interview' ? html`
+            <div class="career-action-row">
+              <button id="open-opportunities-btn" class="career-btn primary" onClick=${() => setOpportunitiesOpen(true)}>
+                💼 Opportunities ${oppCount > 0 ? html`<span class="count-pill">${oppCount}</span>` : null}
+              </button>
+              ${state.activePosition && (state.hasFreelanceContract || state.activeWorkspace !== 'employer') ? html`
+                <button
+                  id="workspace-toggle-btn"
+                  class="career-btn"
+                  onClick=${() => {
+                    const nextWs = state.activeWorkspace === 'employer' ? 'freelance' : 'employer';
+                    engineRef.current.switchWorkspace(nextWs);
+                    initializeProjectFiles();
+                    syncState();
+                  }}
+                >
+                  ${state.activeWorkspace === 'employer' ? 'Switch to Freelance' : 'Switch to Employer'}
+                </button>
+              ` : null}
+            </div>
+          ` : null}
+
+          ${state.activePosition && state.activeWorkspace !== 'interview' ? html`
+            <div id="employment-banner" class="employment-card">
+              <div class="hud-header-row">
+                <span class="hud-title">🏢 ${state.activePosition.company}</span>
+                <span class="hud-meta">${state.activePosition.type === 'contract' ? `Contract (${state.activePosition.ticketsCompleted}/${state.activePosition.termTickets})` : 'Full-Time'}</span>
+              </div>
+              <div class="hud-meta">${state.activePosition.title} · Queue: ${state.activePosition.taskQueue.length}${state.activePosition.noticeGiven ? ' (Notice Given)' : ''}</div>
+              ${state.activePosition.activeTicket ? html`
+                <div class="hud-meta"><strong>${state.activePosition.activeTicket.title}:</strong> ${state.activePosition.activeTicket.description}</div>
+                <div class="progress-bar-container">
+                  <div id="ticket-progress" class="progress-bar cyan" style="width: ${Math.round(state.activeTicketProgress * 100)}%"></div>
+                </div>
+              ` : null}
+              <div class="career-action-row">
+                <button
+                  id="give-notice-btn"
+                  class="career-btn"
+                  disabled=${state.activePosition.noticeGiven}
+                  onClick=${() => { engineRef.current.giveNotice(); syncState(); }}
+                >
+                  ${state.activePosition.noticeGiven ? 'Notice Given' : 'Give Notice'}
+                </button>
+                <button
+                  id="walk-out-btn"
+                  class="career-btn danger"
+                  onClick=${() => { engineRef.current.walkOut(); syncState(); }}
+                >
+                  Walk Out
+                </button>
+              </div>
+            </div>
+          ` : null}
         </div>
+
         <${TaskSelector}
-          activeTask=${state.activeTask}
+          state=${state}
           disabledTasks=${disabledTasks}
           highlightedTask=${highlightedTask}
           onSelectTask=${selectTask}
+          onCancelApply=${() => { engineRef.current.cancelActiveApplication(); syncState(); }}
         />
         <${MetricsGrid} state=${state} formulas=${Formulas} />
         <${UpgradesList}
@@ -1022,6 +1455,51 @@ const App = () => {
         />
       </aside>
     </div>
+
+    <${OpportunitiesModal}
+      isOpen=${opportunitiesOpen}
+      tab=${opportunitiesTab}
+      state=${state}
+      onClose=${() => setOpportunitiesOpen(false)}
+      onSelectTab=${setOpportunitiesTab}
+      onSetFocus=${(f) => { engineRef.current.setSeekWorkFocus(f); syncState(); }}
+      onToggleSeekWork=${() => {
+        const nextTask = state.activeTask === 'seek-work' ? 'idle' : 'seek-work';
+        selectTask(nextTask);
+      }}
+      onAcceptContract=${(id) => {
+        if (engineRef.current.acceptContractOffer(id)) {
+          setOpportunitiesOpen(false);
+          syncState();
+        }
+      }}
+      onApplyJob=${(id) => {
+        if (engineRef.current.startApplyingToJob(id)) {
+          syncState();
+        }
+      }}
+      onCancelApply=${() => {
+        engineRef.current.cancelActiveApplication();
+        syncState();
+      }}
+      onAbandonApp=${(id) => {
+        engineRef.current.abandonApplication(id);
+        syncState();
+      }}
+      onStartInterview=${(id) => {
+        if (engineRef.current.startInterview(id)) {
+          setOpportunitiesOpen(false);
+          syncState();
+        }
+      }}
+      onAcceptOffer=${(id) => {
+        const res = engineRef.current.acceptJobOffer(id);
+        if (res) {
+          setOpportunitiesOpen(false);
+          syncState();
+        }
+      }}
+    />
 
     <${ModalOverlay} modalConfig=${modalConfig} onAction=${handleModalAction} onSkip=${handleModalSkip} />
   `;

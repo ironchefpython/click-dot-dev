@@ -1227,3 +1227,244 @@ body {
   color: var(--color-muted);
   margin: 0 4px;
 }
+
+/* Reputation Header Badge */
+.rep-badge {
+  background-color: rgba(168, 85, 247, 0.08);
+  border-color: rgba(168, 85, 247, 0.3);
+}
+
+.rep-value {
+  color: #c084fc !important;
+  text-shadow: 0 0 8px rgba(168, 85, 247, 0.35) !important;
+}
+
+/* Seek Work Task Accent */
+.task-radio-btn.task-seek-work input[type="radio"]:checked + .radio-label {
+  border-color: #38bdf8;
+  background-color: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
+/* Career / Opportunities Action Controls */
+.career-action-row {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.career-btn {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-card);
+  color: var(--color-text);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.career-btn:hover:not(:disabled) {
+  border-color: var(--color-test);
+  background-color: rgba(14, 165, 233, 0.12);
+}
+
+.career-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.career-btn.primary {
+  background-color: rgba(14, 165, 233, 0.18);
+  border-color: rgba(14, 165, 233, 0.45);
+  color: #38bdf8;
+}
+
+.career-btn.danger {
+  background-color: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #f87171;
+}
+
+.career-btn.danger:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.22);
+  border-color: #ef4444;
+}
+
+.count-pill {
+  background-color: var(--color-test);
+  color: var(--bg-sidebar);
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+/* Employment & Interview HUD Cards */
+.employment-card,
+.interview-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.interview-card {
+  border-color: rgba(234, 179, 8, 0.45);
+  background: radial-gradient(circle at top left, rgba(234, 179, 8, 0.12), transparent);
+}
+
+.hud-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-title {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.hud-meta {
+  font-size: 0.68rem;
+  color: var(--color-muted);
+}
+
+.interview-timer {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-refactor);
+}
+
+.apply-progress-card {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background-color: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(14, 165, 233, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Opportunities Modal */
+.opportunities-box {
+  width: 680px;
+  max-width: 92vw;
+  max-height: 82vh;
+}
+
+.opp-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 8px;
+}
+
+.opp-tab-btn {
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-color);
+  color: var(--color-muted);
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.opp-tab-btn.active {
+  background-color: rgba(16, 185, 129, 0.14);
+  border-color: var(--color-code);
+  color: var(--color-code);
+}
+
+.opp-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px;
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.opp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.opp-item {
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.opp-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.opp-item-title {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.opp-item-sub {
+  font-size: 0.7rem;
+  color: var(--color-muted);
+}
+
+.opp-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.status-badge {
+  display: inline-block;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  margin-left: 6px;
+}
+
+.status-badge.waiting { background: rgba(14, 165, 233, 0.15); color: #38bdf8; }
+.status-badge.ready_to_interview { background: rgba(234, 179, 8, 0.18); color: #facc15; }
+.status-badge.offer { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+.status-badge.stalled { background: rgba(100, 116, 139, 0.25); color: #94a3b8; }
+.status-badge.rejected { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+
