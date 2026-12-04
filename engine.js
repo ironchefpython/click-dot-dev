@@ -41,6 +41,12 @@ class DevGameEngine {
     return this.getContractConfig('requireBacklogReduction', false) && !this.state.backlogReduced;
   }
 
+  getCurrentBugRate() {
+    const baseBugRate = this.getContractConfig('baseBugRate', 0.05);
+    const linterReduction = this.state.purchasedUpgrades.includes('linter') ? 0.6 : 1.0;
+    return Formulas.calculateBugIntroProb(baseBugRate, this.state.complexity, this.state.loc, linterReduction);
+  }
+
   constructor(initialState = null) {
     this.listeners = {};
     let initialStep = 0;
@@ -142,7 +148,6 @@ class DevGameEngine {
   }
 
   addEventListener(event, callback) {
-    console.log('[EVENT] addEventListener:', event);
     if (!this.listeners[event]) {
       this.listeners[event] = [];
     }
@@ -163,7 +168,6 @@ class DevGameEngine {
   }
 
   dispatchEvent(event, data) {
-    console.log('[EVENT] dispatchEvent:', event, 'listeners count:', this.listeners[event] ? this.listeners[event].length : 0);
     if (!this.listeners[event]) return;
     const targets = [...this.listeners[event]];
     targets.forEach(callback => {
@@ -516,7 +520,7 @@ class DevGameEngine {
           }
 
           // 2. Bug introduction check
-          let bugIntroProb = Formulas.calculateBugIntroProb(baseBugRate, this.state.complexity,  this.state.loc, linterReduction);
+          let bugIntroProb = this.getCurrentBugRate();
           
           let forceFoundProb = null;
           if (this.currentContract && this.currentContract.guaranteeFirstBug) {

@@ -6,14 +6,6 @@ const fs = require('fs');
 const path = require('path');
 const { checkTaskPossible, runTick, simulateProject, DT } = require('./simulate.js');
 
-const activeIntervals = [];
-const originalSetInterval = global.setInterval;
-global.setInterval = (fn, delay, ...args) => {
-  const id = originalSetInterval(fn, delay, ...args);
-  activeIntervals.push(id);
-  return id;
-};
-
 describe('Solo Coder Game - Core Engine Tests', () => {
   let DevGameEngine, CONTRACTS;
 
@@ -214,15 +206,23 @@ describe('Solo Coder Game - Core Engine Tests', () => {
 });
 
 describe('Solo Coder Game - UI Binding & Integration Tests', () => {
-  let originalClick, originalDispatch, originalEventTargetDispatch, originalAdvance;
-  let act;
+  let originalClick, originalEventTargetDispatch, originalAdvance;
+  let act, render, h;
+
+  const mountApp = () => {
+    const { App } = require('./main.js');
+    act(() => {
+      render(h(App, null), document.getElementById('app-container'));
+    });
+  };
 
   beforeEach(() => {
-    activeIntervals.forEach(id => clearInterval(id));
-    activeIntervals.length = 0;
     // Reset DOM modules and JSDOM document state for each test
     jest.resetModules();
 
+    const preact = require('preact');
+    render = preact.render;
+    h = preact.h;
     act = require('preact/test-utils').act;
 
     // Load actual index.html content into JSDOM body
@@ -258,15 +258,6 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
       return result;
     };
 
-    originalDispatch = document.dispatchEvent;
-    document.dispatchEvent = function(...args) {
-      let result;
-      act(() => {
-        result = originalDispatch.apply(this, args);
-      });
-      return result;
-    };
-
     originalEventTargetDispatch = EventTarget.prototype.dispatchEvent;
     EventTarget.prototype.dispatchEvent = function(...args) {
       let result;
@@ -287,18 +278,22 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
   });
 
   afterEach(() => {
+    const container = document.getElementById('app-container');
+    if (container && render && act) {
+      act(() => {
+        render(null, container);
+      });
+    }
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    window.location.hash = '';
     if (originalClick) HTMLElement.prototype.click = originalClick;
-    if (originalDispatch) document.dispatchEvent = originalDispatch;
     if (originalEventTargetDispatch) EventTarget.prototype.dispatchEvent = originalEventTargetDispatch;
     if (originalAdvance) jest.advanceTimersByTime = originalAdvance;
   });
 
   test('should display tutorial overlay initially and advance step on click', () => {
-    // Require main.js which sets up event listeners
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     const overlay = document.getElementById('tutorial-overlay');
     const title = document.getElementById('tutorial-title');
@@ -328,10 +323,7 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
   });
 
   test('should skip tutorial and unlock all tasks', () => {
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     const skipBtn = document.getElementById('tutorial-skip-btn');
     const overlay = document.getElementById('tutorial-overlay');
@@ -357,12 +349,26 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     expect(headerProj.textContent).toBe('bakery-website');
   });
 
+  test('should skip tutorial from Course Intro modal when Skip Tutorial is clicked', () => {
+    mountApp();
+
+    // Enter Course Intro modal (INTRO state)
+    document.getElementById('tutorial-action-btn').click();
+    expect(document.getElementById('tutorial-title').textContent).toBe('Course Intro: Learn to Code Online');
+
+    const skipBtn = document.getElementById('tutorial-skip-btn');
+    expect(skipBtn).not.toBeNull();
+    expect(skipBtn.textContent).toBe('Skip Tutorial');
+    skipBtn.click();
+
+    expect(document.getElementById('tutorial-overlay').style.display).toBe('none');
+    expect(window.engine.state.tutorialCompleted).toBe(true);
+    expect(document.getElementById('header-project-name').textContent).toBe('bakery-website');
+  });
+
   test('should populate upgrades sidebar when tutorial is completed', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     const skipBtn = document.getElementById('tutorial-skip-btn');
     skipBtn.click();
@@ -373,16 +379,11 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     const upgradesList = document.getElementById('upgrades-list');
     expect(upgradesList.innerHTML).not.toContain('Finish course tutorial');
     expect(upgradesList.innerHTML).toContain('Mechanical Keyboard');
-    
-    jest.useRealTimers();
   });
 
   test('should unlock, render, purchase, and apply effects for tutorial upgrades', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     const upgradesList = document.getElementById('upgrades-list');
 
@@ -420,22 +421,17 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
 
     // Trigger UI render tick to update render state
     jest.advanceTimersByTime(50);
-    
+
     // Query the DOM again to avoid stale element reference after rebuild
     const updatedCards = document.querySelectorAll('.tutorial-upgrade-card');
     const updatedOssCard = Array.from(updatedCards).find(c => c.innerHTML.includes('Open-Source IDE'));
     // Verify that the card is no longer in the DOM
     expect(updatedOssCard).toBeUndefined();
-    
-    jest.useRealTimers();
   });
 
   test('should blank out bugs and test coverage UI metrics in early tutorial steps', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Initial step is 0 (Project 1)
     jest.advanceTimersByTime(50);
@@ -446,16 +442,11 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     // Both should be blank (displayed as "-")
     expect(hiddenBugsEl.textContent).toBe('-');
     expect(coverageEl.textContent).toBe('-');
-
-    jest.useRealTimers();
   });
 
-  test('should unlock bugfix task at step 2 when the first bug is introduced', () => {
+  test('should unlock bugfix task at step 2, toggle highlight-btn, and hide skip button on mid-tutorial modals', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Set engine to Project 2 setup
     window.engine.loadContract(1); // calculator-app
@@ -463,7 +454,7 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     window.engine.state.loc = 0.0;
     window.engine.state.revealedBugs = 0;
     window.engine.state.hiddenBugs = 0;
-    
+
     // Click action button to accept contract and sync UI
     const actionBtn = document.getElementById('tutorial-action-btn');
     actionBtn.click();
@@ -472,7 +463,8 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     const testRadio = document.querySelector('input[value="test"]');
     const bugfixRadio = document.querySelector('input[value="bugfix"]');
 
-    // Code is unlocked, test and bugfix are locked
+    // Code is highlighted and unlocked, test and bugfix are locked
+    expect(codeRadio.closest('label').classList.contains('highlight-btn')).toBe(true);
     expect(codeRadio.disabled).toBe(false);
     expect(testRadio.disabled).toBe(true);
     expect(bugfixRadio.disabled).toBe(true);
@@ -484,29 +476,27 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     // Advance time until the first bug is introduced
     jest.advanceTimersByTime(5000);
 
-    // Verify overlay appears for Unit 2
+    // Verify overlay appears for Unit 2 without skip button and highlights are cleared
     const overlay = document.getElementById('tutorial-overlay');
     expect(overlay.style.display).not.toBe('none');
     expect(document.getElementById('tutorial-action-btn').textContent).toBe('Start Bugfixing');
+    expect(document.getElementById('tutorial-skip-btn')).toBeNull();
+    expect(codeRadio.closest('label').classList.contains('highlight-btn')).toBe(false);
 
     // Click "Start Bugfixing" -> tutorialStep becomes 2
     document.getElementById('tutorial-action-btn').click();
     jest.advanceTimersByTime(50);
 
-    // Verify code and bugfix are unlocked, test remains locked
+    // Verify code and bugfix are unlocked, bugfix is highlighted, test remains locked
     expect(codeRadio.disabled).toBe(false);
     expect(bugfixRadio.disabled).toBe(false);
+    expect(bugfixRadio.closest('label').classList.contains('highlight-btn')).toBe(true);
     expect(testRadio.disabled).toBe(true);
-
-    jest.useRealTimers();
   });
 
   test('should unlock test task at step 3 when a hidden bug is introduced', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Set engine to Project 3 setup
     window.engine.loadContract(2); // todo-list
@@ -548,16 +538,11 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
 
     // Verify test is now unlocked
     expect(testRadio.disabled).toBe(false);
-
-    jest.useRealTimers();
   });
 
   test('should disable code button in UI when backlog is empty', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Skip tutorial to unlock upgrades and tasks
     const skipBtn = document.getElementById('tutorial-skip-btn');
@@ -581,16 +566,11 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     window.engine.state.backlog = 5.0;
     jest.advanceTimersByTime(50);
     expect(codeRadio.disabled).toBe(false);
-
-    jest.useRealTimers();
   });
 
   test('should disable bugfix button in UI when there are zero found bugs', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Skip tutorial to unlock upgrades and tasks
     const skipBtn = document.getElementById('tutorial-skip-btn');
@@ -607,17 +587,13 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     window.engine.state.revealedBugs = 1.0;
     jest.advanceTimersByTime(50);
     expect(bugfixRadio.disabled).toBe(false);
-
-    jest.useRealTimers();
   });
 
-  test('should load starting state T3 from URL hash fragment', () => {
+  test('should load starting state T3 from URL hash fragment without mutating preset arrays', () => {
     window.location.hash = '#T3';
+    const initialPresetUpgrades = [...window.TUTORIAL_PHASE.startingConditions.T3.purchasedUpgrades];
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Verify engine state matches T3 starting conditions
     expect(window.engine.state.contractIndex).toBe(2);
@@ -626,21 +602,29 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     expect(window.engine.state.cash).toBe(0);
     expect(window.engine.state.purchasedUpgrades).toEqual(['oss-ide']);
 
-    // Verify UI overlay title is set for P3 start
-    const title = document.getElementById("tutorial-title");
-    expect(title.textContent).toBe("Project Shipped: Calculator App");
+    // Mutate engine purchasedUpgrades by buying an upgrade and verify preset was not mutated
+    window.engine.state.xp = 100;
+    window.engine.buyTutorialUpgrade('install-linux');
+    expect(window.engine.state.purchasedUpgrades).toContain('install-linux');
+    expect(window.TUTORIAL_PHASE.startingConditions.T3.purchasedUpgrades).toEqual(initialPresetUpgrades);
 
-    jest.useRealTimers();
-    window.location.hash = '';
+    // Verify UI overlay title is set for P3 start
+    const title = document.getElementById('tutorial-title');
+    expect(title.textContent).toBe('Project Shipped: Calculator App');
+  });
+
+  test('should fall back to StartPhase for invalid URL hash fragments', () => {
+    window.location.hash = '#invalid';
+    mountApp();
+
+    expect(document.getElementById('tutorial-title').textContent).toBe('Welcome to DevLoop!');
+    expect(window.engine.currentContract).toBeNull();
   });
 
   test('should load starting state D1 from URL hash fragment and prompt to accept bakery', () => {
     window.location.hash = '#D1';
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Verify engine state matches D1 starting conditions
     expect(window.engine.state.contractIndex).toBe(5);
@@ -650,29 +634,167 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     expect(window.engine.state.purchasedUpgrades).toEqual(['keyboard']);
 
     // Verify UI overlay title is set for D1 start
-    const title = document.getElementById("tutorial-title");
-    expect(title.textContent).toBe("Accept Contract: bakery-website");
+    const title = document.getElementById('tutorial-title');
+    expect(title.textContent).toBe('Accept Contract: bakery-website');
 
     // Click accept and verify overlay is closed, tasks are unlocked
-    const actionBtn = document.getElementById("tutorial-action-btn");
+    const actionBtn = document.getElementById('tutorial-action-btn');
     actionBtn.click();
 
-    const overlay = document.getElementById("tutorial-overlay");
-    expect(overlay.style.display).toBe("none");
+    const overlay = document.getElementById('tutorial-overlay');
+    expect(overlay.style.display).toBe('none');
 
     const codeRadio = document.querySelector('input[value="code"]');
     expect(codeRadio.disabled).toBe(false);
+  });
 
-    jest.useRealTimers();
-    window.location.hash = '';
+  test('should show shipping splash modal on shipping developer project and dismiss cleanly', () => {
+    jest.useFakeTimers();
+    mountApp();
+
+    document.getElementById('tutorial-skip-btn').click();
+
+    // Open an extra tab to verify Accept Next Contract resets tabs
+    document.getElementById('file-stats').click();
+    expect(document.querySelectorAll('.editor-tabs .tab').length).toBe(2);
+
+    // Make bakery-website ready to ship
+    window.engine.state.backlog = 0;
+    window.engine.state.featurePoints = 0;
+    window.engine.state.revealedBugs = 0;
+    window.engine.state.testCoverage = 100;
+    window.engine.state.loc = 25;
+    jest.advanceTimersByTime(50);
+
+    const shipBtn = document.querySelector('.ship-btn');
+    expect(shipBtn.disabled).toBe(false);
+    shipBtn.click();
+
+    const overlay = document.getElementById('tutorial-overlay');
+    expect(overlay.style.display).toBe('flex');
+    expect(document.getElementById('tutorial-title').textContent).toBe('🎉 Project Successfully Shipped!');
+    expect(document.getElementById('tutorial-skip-btn')).toBeNull();
+    expect(document.getElementById('tutorial-action-btn').textContent).toBe('Accept Next Contract');
+
+    document.getElementById('tutorial-action-btn').click();
+    expect(overlay.style.display).toBe('none');
+    expect(document.getElementById('header-project-name').textContent).toBe('ecom-cart-integration');
+    expect(document.querySelectorAll('.editor-tabs .tab').length).toBe(1);
+  });
+
+  test('should show shipping splash modal when starting from #D1 hash', () => {
+    window.location.hash = '#D1';
+    jest.useFakeTimers();
+    mountApp();
+
+    document.getElementById('tutorial-action-btn').click();
+
+    window.engine.state.backlog = 0;
+    window.engine.state.featurePoints = 0;
+    window.engine.state.revealedBugs = 0;
+    window.engine.state.testCoverage = 100;
+    window.engine.state.loc = 25;
+    jest.advanceTimersByTime(50);
+
+    document.querySelector('.ship-btn').click();
+    expect(document.getElementById('tutorial-title').textContent).toBe('🎉 Project Successfully Shipped!');
+
+    document.getElementById('tutorial-action-btn').click();
+    expect(document.getElementById('tutorial-overlay').style.display).toBe('none');
+    expect(document.getElementById('header-project-name').textContent).toBe('ecom-cart-integration');
+  });
+
+  test('should show Phase 2 transition modal when purchasing transition upgrade', () => {
+    jest.useFakeTimers();
+    const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    mountApp();
+
+    document.getElementById('tutorial-skip-btn').click();
+    window.engine.state.cash = 1000;
+    window.engine.state.xp = 2000;
+    jest.advanceTimersByTime(50);
+
+    const transitionCard = Array.from(document.querySelectorAll('.upgrade-card'))
+      .find(el => el.textContent.includes('Incorporate Consultancy'));
+    expect(transitionCard).toBeDefined();
+    transitionCard.click();
+
+    expect(document.getElementById('tutorial-overlay').style.display).toBe('flex');
+    expect(document.getElementById('tutorial-title').textContent).toBe('🚀 Consultancy Phase Ready!');
+    expect(document.getElementById('tutorial-skip-btn')).toBeNull();
+    expect(document.getElementById('tutorial-action-btn').textContent).toBe('Transition to Phase 2 (Under Construction)');
+
+    document.getElementById('tutorial-action-btn').click();
+    expect(document.getElementById('tutorial-overlay').style.display).toBe('none');
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('should render task theme classes, Unit Tests label, and header pie badge IDs', () => {
+    mountApp();
+
+    expect(document.querySelector('label.task-test')).not.toBeNull();
+    expect(document.querySelector('label.task-bugfix')).not.toBeNull();
+    expect(document.querySelector('label.task-refactor')).not.toBeNull();
+    const autotestLabel = document.querySelector('label.task-autotest');
+    expect(autotestLabel).not.toBeNull();
+    expect(autotestLabel.textContent.trim()).toBe('🤖 Unit Tests');
+
+    expect(document.getElementById('pie-focus-badge')).not.toBeNull();
+    expect(document.getElementById('pie-fatigue-badge')).not.toBeNull();
+    expect(document.getElementById('pie-efficiency-badge')).not.toBeNull();
+  });
+
+  test('should transition AUTOMATION_SUITE_ACTIVE to GRADUATE_MODAL via Events.GRADUATE_CHECK', () => {
+    mountApp();
+
+    window.engine.loadContract(4);
+    window.engine.state.tutorialStep = 5;
+    expect(window.TutorialUI.currentStateName).toBe('AUTOMATION_SUITE_ACTIVE');
+
+    window.engine.state.backlog = 0;
+    window.engine.state.featurePoints = 0;
+    window.engine.state.revealedBugs = 0;
+    window.engine.state.testCoverage = 100;
+    window.engine.state.testCoverageFloor = 10;
+
+    act(() => {
+      window.engine.dispatchEvent(window.Events.SHIPPABLE);
+    });
+
+    expect(window.TutorialUI.currentStateName).toBe('GRADUATE_MODAL');
+    expect(document.getElementById('tutorial-title').textContent).toBe('Course Graduate! Ready for Freelance');
+  });
+
+  test('should not highlight keywords inside string literals in highlightSyntax', () => {
+    const { highlightSyntax } = require('./main.js');
+    const doubleQuoted = highlightSyntax('const msg = "if return const";', 'code');
+    expect(doubleQuoted).toContain('<span class="code-keyword">const</span>');
+    expect(doubleQuoted).toContain('<span class="code-string">"if return const"</span>');
+    expect(doubleQuoted).not.toContain('<span class="code-string">"<span class="code-keyword">');
+
+    const singleQuoted = highlightSyntax("const s = 'let class';", 'autotest');
+    expect(singleQuoted).toContain('<span class="code-keyword">const</span>');
+    expect(singleQuoted).toContain("<span class=\"code-string\">'let class'</span>");
+  });
+
+  test('should display bug rate matching engine.getCurrentBugRate()', () => {
+    jest.useFakeTimers();
+    mountApp();
+
+    document.getElementById('tutorial-skip-btn').click();
+    window.engine.state.loc = 250;
+    window.engine.state.complexity = 2.0;
+    jest.advanceTimersByTime(50);
+
+    const bugsCard = document.getElementById('stat-bugs-found').closest('.metric-card');
+    const bugRateText = bugsCard.querySelector('.metric-sub').textContent;
+    const expectedPct = (window.engine.getCurrentBugRate() * 100).toFixed(1);
+    expect(bugRateText).toBe(`Bug rate: ${expectedPct}%`);
   });
 
   test('should display the feature complete percentage next to Min LOC in backlog subtext when contract is active', () => {
     jest.useFakeTimers();
-    act(() => { require('./main.js'); });
-
-    const domEvent = new Event('DOMContentLoaded');
-    document.dispatchEvent(domEvent);
+    mountApp();
 
     // Set engine state with an active contract, a specific complexity and difficulty
     const mockContract = {
@@ -691,8 +813,6 @@ describe('Solo Coder Game - UI Binding & Integration Tests', () => {
     // Prob = 0.9 / (2.0 * 1.5) = 0.3
     // Percentage = 30.0%
     expect(minLocEl.textContent).toContain('(30.0% chance)');
-
-    jest.useRealTimers();
   });
 });
 

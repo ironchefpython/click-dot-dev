@@ -13,11 +13,13 @@
     TEST_COVERAGE_FLOOR_INCREASED: 'testCoverageFloorIncreased',
     TICK: 'tick',
     PROJECT_SHIPPED: 'projectShipped',
+    GRADUATE_CHECK: 'graduateCheck',
 
     // UI Events
     MODAL_BUTTON: 'modalButton',
     SHOW_MODAL: 'showModal',
-    HIDE_MODAL: 'hideModal'
+    HIDE_MODAL: 'hideModal',
+    HIGHLIGHT_TASK: 'highlightTask'
   };
 
   if (typeof module !== 'undefined' && module.exports) {

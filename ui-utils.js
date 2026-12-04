@@ -7,46 +7,34 @@
   }
 
 
-  const UI_ELEMENTS = {};
-
-
   const UIUtils = {
-    getEl(id) {
-      return null; // Deprecated, managed by Preact
+    highlightTaskButton(task, engine) {
+      if (engine) {
+        engine.dispatchEvent(Events.HIGHLIGHT_TASK, { task });
+      }
     },
 
-    unlockTaskButton(task) {
-      // Deprecated, managed by Preact via engine state/tutorial rules
-    },
-
-    lockTaskButton(task) {
-      // Deprecated, managed by Preact via engine state/tutorial rules
-    },
-
-    unlockAllTaskButtons() {
-      // Deprecated, managed by Preact
-    },
-
-    highlightTaskButton(task) {
-      // Deprecated, managed by Preact
-    },
-
-    clearHighlights() {
-      // Deprecated, managed by Preact
+    clearHighlights(engine) {
+      if (engine) {
+        engine.dispatchEvent(Events.HIGHLIGHT_TASK, { task: null });
+      }
     },
 
     showModal(config, engine) {
-        if (engine) {
-            engine.dispatchEvent(Events.SHOW_MODAL, config);
-        }
+      if (engine) {
+        engine.dispatchEvent(Events.SHOW_MODAL, config);
+      }
     },
 
     hideModal(engine) {
-        if (engine) {
-            engine.dispatchEvent(Events.HIDE_MODAL);
-        }
+      if (engine) {
+        engine.dispatchEvent(Events.HIDE_MODAL);
+      }
     },
-createStateMachine(engine, options, states, stepToStateMap, defaultState) {
+
+    createStateMachine(engine, options, states, stepToStateMap, defaultState) {
+      let stepChangedListener = null;
+
       const controller = {
         engine,
         options,
@@ -56,17 +44,26 @@ createStateMachine(engine, options, states, stepToStateMap, defaultState) {
 
         init() {
           if (stepToStateMap) {
-            engine.addEventListener(Events.TUTORIAL_STEP_CHANGED, (step) => {
+            stepChangedListener = (step) => {
               const targetState = stepToStateMap[step];
               if (targetState && targetState !== this.currentStateName) {
                 this.transitionTo(targetState);
               }
-            });
+            };
+            engine.addEventListener(Events.TUTORIAL_STEP_CHANGED, stepChangedListener);
             const initialStep = engine.state.tutorialStep !== undefined ? engine.state.tutorialStep : 0;
             const startingState = stepToStateMap[initialStep] || defaultState;
             this.transitionTo(startingState);
           } else {
             this.transitionTo(defaultState);
+          }
+        },
+
+        destroy() {
+          this.clearTransitionListeners();
+          if (stepChangedListener && this.engine) {
+            this.engine.removeEventListener(Events.TUTORIAL_STEP_CHANGED, stepChangedListener);
+            stepChangedListener = null;
           }
         },
 
@@ -101,19 +98,16 @@ createStateMachine(engine, options, states, stepToStateMap, defaultState) {
           const { event, next } = trans;
           const condition = trans.predicate || trans.condition;
 
-          if (event === 'graduateCheck') {
+          if (event === Events.GRADUATE_CHECK) {
             const checkFn = (data) => {
               if (condition && condition(this, data)) {
-                this.engine.removeEventListener('shippable', checkFn);
-                this.engine.removeEventListener('testCoverageFloorIncreased', checkFn);
-                this.activeListeners = this.activeListeners.filter(l => l.callback !== checkFn);
                 this.transitionTo(next);
               }
             };
-            this.activeListeners.push({ event: 'shippable', callback: checkFn });
-            this.activeListeners.push({ event: 'testCoverageFloorIncreased', callback: checkFn });
-            this.engine.addEventListener('shippable', checkFn);
-            this.engine.addEventListener('testCoverageFloorIncreased', checkFn);
+            this.activeListeners.push({ event: Events.SHIPPABLE, callback: checkFn });
+            this.activeListeners.push({ event: Events.TEST_COVERAGE_FLOOR_INCREASED, callback: checkFn });
+            this.engine.addEventListener(Events.SHIPPABLE, checkFn);
+            this.engine.addEventListener(Events.TEST_COVERAGE_FLOOR_INCREASED, checkFn);
           } else {
             const callback = (data) => {
               let isMatch = true;
@@ -126,15 +120,11 @@ createStateMachine(engine, options, states, stepToStateMap, defaultState) {
               }
 
               if (isMatch) {
-                this.activeListeners = this.activeListeners.filter(l => l.callback !== callback);
                 this.transitionTo(next);
-              } else {
-                // Re-listen since condition failed
-                this.engine.listenOnce(event, callback);
               }
             };
             this.activeListeners.push({ event, callback });
-            this.engine.listenOnce(event, callback);
+            this.engine.addEventListener(event, callback);
           }
         },
 
@@ -169,13 +159,13 @@ createStateMachine(engine, options, states, stepToStateMap, defaultState) {
           this.engine.dispatchEvent(Events.MODAL_BUTTON, { buttonId: 'skip' });
         },
 
-        unlockTaskButton: UIUtils.unlockTaskButton,
-        lockTaskButton: UIUtils.lockTaskButton,
-        syncTutorialButtonsUI() {},
+        highlightTaskButton(task) {
+          UIUtils.highlightTaskButton(task, this.engine);
+        },
 
-        unlockAllTaskButtons: UIUtils.unlockAllTaskButtons,
-        highlightTaskButton: UIUtils.highlightTaskButton,
-        clearHighlights: UIUtils.clearHighlights
+        clearHighlights() {
+          UIUtils.clearHighlights(this.engine);
+        }
       };
 
       return controller;
