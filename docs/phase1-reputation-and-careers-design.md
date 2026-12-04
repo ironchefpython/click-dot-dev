@@ -1,6 +1,6 @@
 # Phase 1 Design Document: Reputation, Work Discovery, Coding Interviews, and Employment Track
 
-> **Status:** Draft for review
+> **Status:** Finalized design for Phase 1 implementation
 > **Scope:** Phase 1 (*Solo Developer*) mechanics and the Phase 2 (*Manager*) entry boundary.
 > **Out of Scope:** Detailed mechanics for Phase 2 (*Manager*), Phase 3 (*CEO*), Phase 4 (*Race to Singularity*), and Phase 5 (*Post-Singularity*).
 
@@ -10,12 +10,12 @@
 
 ### 1.1 Canonical Career Phases
 
-To align the codebase with the intended progression (replacing the current naming where Solo Coder is labeled "Phase 1" and Consultancy is labeled "Phase 2" in `index.html`, `phase-business.js`, and `phase-tutorial.js`), the game follows six distinct stages:
+To align the codebase with the intended progression (replacing the legacy labels where Solo Coder is called "Phase 1" and Consultancy is called "Phase 2"), the game follows six distinct stages:
 
 | Stage | Name | Focus | Document Scope |
 | :--- | :--- | :--- | :--- |
 | **Tutorial** | Learning to Code | 5 guided course projects introducing Code, Bugfix, Test, Refactor, and Unit Tests | Existing (unchanged) |
-| **Phase 1** | **Solo Developer** | Reputation, active **Seek Work** discovery for both contract boards and employment roles, coding interview rounds, freelance execution, and employed short tickets | **In scope (detailed below)** |
+| **Phase 1** | **Solo Developer** | Reputation, time-only **Seek Work** discovery for both freelance contracts and employment, cynical RNG multi-stage hiring with experience-scaled coding interviews, freelance execution (including abandonment & moonlighting), and employed short tickets with Give Notice / Walk Out | **In scope (detailed below)** |
 | **Phase 2** | **Manager** | Begins upon hiring your first employee or being promoted/hired as a manager | **Entry triggers & handoff only** |
 | **Phase 3** | **CEO** | Executive leadership across a software organization | Roadmap context only |
 | **Phase 4** | **Race to Singularity** | Frontier AI & compute scaling | Roadmap context only |
@@ -25,11 +25,16 @@ To align the codebase with the intended progression (replacing the current namin
 
 Currently, after graduating from or skipping the Tutorial, Phase 1 is a single linear list of contracts (`DEVELOPER_PHASE.contracts` followed by `generateProceduralContract` in `phase-developer.js`) with no discovery effort, no consequence for slow or messy deliveries beyond reduced `codeValue`, and no employment career path.
 
-This rework introduces **Reputation** as a core progression stat alongside Cash and Knowledge XP, requires the player to actively **Seek Work** to unlock *both* freelance contract opportunities and employment openings, and splits Phase 1 execution into two contrasting work modes:
+This rework introduces **Reputation** as a core progression stat alongside Cash and Knowledge XP, requires the player to actively **Seek Work** (time-only) to unlock *both* freelance contract opportunities and employment openings, and lets players freely combine freelancing and employment:
 
-1. **Opportunity Discovery (`Seek Work`):** Nothing opens up automatically as Reputation rises. Whether looking for Public Board gigs, Consulting Firm subcontracts, Direct Corporate contracts, or Job Offers, the player must spend effort on **Seek Work** (including Sales & Marketing outreach at higher tiers) to surface concrete opportunities.
-2. **Freelancing (High Agency, High Overhead):** You own an entire application from `0 LOC` to shippable release, freely switching across `Code`, `Test`, `Bugfix`, `Refactor`, and `Unit Tests`. Higher-paying Consulting Firm and Direct Corporate leads require both Reputation eligibility and Sales/Seek Work effort.
-3. **Employment — Contract or Full-Time (Coding Interviews, Then Zero Task Agency):** Applying for a discovered job posting puts you through **0 or more coding interview rounds** (`15–60s` each using the core gameplay loop on a `5–100 LOC` new or existing codebase). Hiring odds depend on **Reputation**, **Developer XP**, and **coding interview outcome(s)**. Once hired, you are dropped into an existing **large codebase** and assigned **short, single-task tickets** (~10–30s each) with all other task buttons locked—your only agency is to complete the assigned task or **Quit Position**.
+1. **Opportunity Discovery (`Seek Work`):** Nothing opens up automatically as Reputation rises. Whether looking for Public Board gigs, Consulting Firm subcontracts, Direct Corporate contracts, or Job Offers, the player spends developer time on **Seek Work** to surface opportunities.
+2. **Freelancing (High Agency, Abandonment Risk):** You own an entire application from `0 LOC` to shippable release, freely switching across `Code`, `Test`, `Bugfix`, `Refactor`, and `Unit Tests`. You can also **Abandon Contract** mid-project for a tier-scaled Reputation penalty.
+3. **Employment — Contract or Full-Time (Cynical RNG Hiring, Short Assigned Tickets, Moonlighting & Quitting):**
+   - Applying to a job posting takes `~2–5s` of active game time and feeds into a **heavily RNG, cynical hiring pipeline** supporting dozens of concurrent applications (`waiting`, `ready_to_interview`, `stalled` / ghosted, `rejected`, `offer`), with an **Abandon** button on every application.
+   - Coding interviews scale across an **experience-based bell curve** (`0` median rounds for Internship and Senior Enterprise Architect; `min 2, median 3, max 10` rounds for the middle engineering tiers), each running `15–60s` of the core gameplay loop on a `5–100 LOC` new or existing codebase.
+   - Being **already employed** grants a hidden **~3× odds multiplier** when navigating the hiring pipeline.
+   - While employed, your engineering work is locked to short assigned single-task tickets in a large codebase—while **`Idle`**, **`Seek Work`**, **applying to other jobs**, and **accepting/working on freelance contracts (moonlighting)** remain unlocked. Spending `> 33%` of the most recent rolling `60s` "week" on `Idle` slightly decays global Reputation and drains hidden **employer reputation**, and moonlighting on a freelance contract drains hidden employer reputation significantly (risking termination).
+   - Quitting offers a choice between **Give Notice** (finish the current assigned task queue cleanly with no Reputation hit) or **Walk Out** (immediate exit with a Reputation penalty).
 
 ---
 
@@ -37,15 +42,15 @@ This rework introduces **Reputation** as a core progression stat alongside Cash 
 
 ### 2.1 Scale & Tiers
 
-`reputation` is a non-negative floating-point number (floored at `0`, uncapped upward), displayed with its numeric value and tier badge in the IDE header. Reaching higher tiers unlocks *eligibility* for higher-value opportunities when **Seek Work** is performed (it never auto-populates contract boards or job offers passively) and strengthens post-interview hiring odds:
+`reputation` is a non-negative floating-point number (floored at `0`, uncapped upward), displayed with its numeric value and tier badge in the IDE header. Reaching higher tiers unlocks *eligibility* for higher-value opportunities when **Seek Work** is performed (it never auto-populates contract boards or job offers passively) and contributes to hiring odds:
 
 | Tier Name | Reputation Range | Eligibility Unlocked via Seek Work & Career Impact |
 | :--- | :---: | :--- |
-| **Unknown** | `0 – 9` | Entry **Seek Work** can surface simple Public Contract Board gigs and entry Contract QA/Bugfix roles (low post-interview hire odds) |
+| **Unknown** | `0 – 9` | Entry **Seek Work** surfaces simple Public Contract Board gigs and entry Contract/Internship roles (very low unemployed hire odds) |
 | **Reliable** | `10 – 24` | Eligible for Consulting Firm outreach (subcontracts + agency contract positions) and Junior Full-Time job postings |
 | **Established** | `25 – 49` | Eligible for mid-tier Consulting work, mid-market Direct Corporate outreach (`35+`), and Mid/Senior IC job postings |
-| **Trusted Specialist** | `50 – 79` | Eligible for enterprise Direct Corporate outreach (`65+`), Founder first-hire (`Phase 2`), and Manager job postings (`65+`) |
-| **Industry Luminary** | `80+` | Top enterprise contract margins and maximum Reputation contribution to Manager hiring odds |
+| **Trusted Specialist** | `50 – 79` | Eligible for enterprise Direct Corporate outreach (`65+`), Founder first-hire (`Phase 2`), and Staff/Architect/Manager postings (`65+`) |
+| **Industry Luminary** | `80+` | Top enterprise contract margins and maximum Reputation contribution to Senior Architect / Manager hiring odds |
 
 ### 2.2 Freelance Delivery Scoring Formula
 
@@ -55,7 +60,7 @@ Let:
 - $T_{\text{elapsed}}$ = active contract elapsed time (seconds)
 - $T_{\text{target}}$ = `contract.targetDuration` (expected par time in seconds)
 - $T_{\text{deadline}}$ = `contract.deadlineDuration` (SLA cutoff, e.g. $1.75 \times T_{\text{target}}$)
-- $B_{\text{hidden}}$ = unfound `state.hiddenBugs` remaining at ship time (note: `isShipReady()` requires `revealedBugs < 1`, so hidden bugs escape to production if automated/manual testing missed them)
+- $B_{\text{hidden}}$ = unfound `state.hiddenBugs` remaining at ship time (`isShipReady()` requires `revealedBugs < 1`, so hidden bugs escape to production if automated/manual testing missed them)
 - $C_{\text{final}}$ = `state.complexity`, $C_{\text{base}}$ = `contract.complexity`
 - $F_{\text{auto}}$ = `state.testCoverageFloor` (0–95%)
 
@@ -64,7 +69,6 @@ Let:
 1. **Time Score ($S_{\text{time}} \in [-0.6, +0.4]$):**
    - Early/on-time ($T_{\text{elapsed}} \le T_{\text{target}}$):
      $$S_{\text{time}} = +0.4 \times \min\left(1.0,\ \frac{T_{\text{target}} - T_{\text{elapsed}}}{0.4 \cdot T_{\text{target}}}\right)$$
-     *(Full $+0.4$ bonus when finishing at least 40% faster than par; $0.0$ right at par.)*
    - Late ($T_{\text{elapsed}} > T_{\text{target}}$):
      $$S_{\text{time}} = -0.6 \times \min\left(1.0,\ \frac{T_{\text{elapsed}} - T_{\text{target}}}{T_{\text{deadline}} - T_{\text{target}}}\right)$$
 
@@ -80,59 +84,11 @@ Let:
 
 3. **Combined Multiplier & Channel Soft Cap:**
    $$S_{\text{raw}} = S_{\text{time}} + S_{\text{quality}}$$
-   - For positive gains ($S_{\text{raw}} \ge -0.25$), apply a **channel soft cap** (`channel.repSoftCap`, e.g., `15` for Public Boards, `50` for Consulting, `Infinity` for Enterprise Corporate) so simple public gigs cannot grind endgame Reputation:
+   - For positive gains ($S_{\text{raw}} \ge -0.25$), apply a **channel soft cap** (`channel.repSoftCap`, e.g., `15` for Public Boards, `50` for Consulting, `Infinity` for Enterprise Corporate):
      $$\text{capFactor} = \max\left(0.05,\ 1 - \left(\frac{R_{\text{current}}}{\text{channel.repSoftCap}}\right)^2\right)$$
      $$\Delta R = \text{channel.baseRepGain} \times \max(0.1,\ 1 + S_{\text{raw}}) \times \text{capFactor}$$
    - For negative outcomes ($S_{\text{raw}} < -0.25$), a botched/late buggy delivery **loses** Reputation (unattenuated by the soft cap, floored at `reputation >= 0`):
      $$\Delta R = \text{channel.baseRepGain} \times S_{\text{raw}}$$
-
-#### Pseudocode (for `formulas.js`)
-
-```js
-calculateDeliveryRepDelta({
-  currentRep,
-  baseRepGain,
-  repSoftCap,
-  elapsedTime,
-  targetDuration,
-  deadlineDuration,
-  hiddenBugs,
-  finalComplexity,
-  baseComplexity,
-  testCoverageFloor
-}) {
-  let timeScore = 0;
-  if (elapsedTime <= targetDuration) {
-    timeScore = 0.4 * Math.min(1.0, (targetDuration - elapsedTime) / (0.4 * targetDuration));
-  } else {
-    const lateSpan = Math.max(1, deadlineDuration - targetDuration);
-    timeScore = -0.6 * Math.min(1.0, (elapsedTime - targetDuration) / lateSpan);
-  }
-
-  const bugPenalty = 0.25 * Math.floor(hiddenBugs);
-  const compRatio = (finalComplexity - baseComplexity) / Math.max(1.0, baseComplexity);
-  let compBonus = 0;
-  if (compRatio <= 0.15) {
-    compBonus = 0.25;
-  } else if (compRatio <= 0.50) {
-    compBonus = 0.25 * (1 - (compRatio - 0.15) / 0.35);
-  } else {
-    compBonus = -0.35 * Math.min(1.0, compRatio - 0.50);
-  }
-
-  const autoBonus = 0.35 * (testCoverageFloor / 100);
-  const qualityScore = Math.max(-0.8, Math.min(0.6, compBonus + autoBonus - bugPenalty));
-  const rawScore = timeScore + qualityScore;
-
-  if (rawScore >= -0.25) {
-    const capFactor = repSoftCap === Infinity
-      ? 1.0
-      : Math.max(0.05, 1.0 - Math.pow(currentRep / repSoftCap, 2));
-    return Math.max(0, baseRepGain * Math.max(0.1, 1 + rawScore) * capFactor);
-  }
-  return baseRepGain * rawScore;
-}
-```
 
 #### Worked Examples (Consulting Subcontract: `baseRepGain = 5.0`, `repSoftCap = 50`, `currentRep = 20`, `targetDuration = 60s`, `deadlineDuration = 105s`, `baseComplexity = 2.0`)
 
@@ -142,213 +98,158 @@ calculateDeliveryRepDelta({
 | **On-Time & Minimal Tests** | `60s` | `1` | `2.5` (`+25%`) | `20%` | `0.00` | `0.00` | **`+4.2`** |
 | **Late & Buggy Spaghetti** | `105s` | `3` | `4.2` (`+110%`) | `0%` | `-0.60` | `-0.80` | **`-7.0`** |
 
-### 2.3 Employment & Abandonment Modifiers
+### 2.3 Employment, Idle Decay, Moonlighting, Termination & Abandonment Modifiers
 
-- **Assigned Ticket Completion:** Grants a small, steady Reputation gain (`+0.3` to `+1.2` depending on role seniority and ticket speed vs. par), subject to a role soft cap (working a junior QA job forever will not carry you to Industry Luminary).
-- **Contract Abandonment:** Dropping an active freelance contract mid-project incurs an immediate Reputation penalty (e.g., `-2.0` on Public Board gigs, `-5.0` on Consulting Subcontracts, `-10.0` on Direct Corporate contracts).
-- **Quitting a Job:**
-  - *Contract Position:* Quitting before the fixed ticket count completes incurs a `-3.0` to `-5.0` Reputation penalty; completing the contract term exits cleanly with `0` penalty and a small completion bonus.
-  - *Full-Time Position:* Resigning between tickets incurs a minor `-1.0` Reputation dip if tenure is very short (`< 3` tickets) and `0` penalty thereafter; quitting mid-ticket incurs `-3.0` and resets **Employer Standing** to `0`.
+- **Assigned Ticket Completion:** Grants a modest positive Reputation gain (`+0.3` to `+1.2` depending on role seniority), attenuated by the role's soft cap, and increases hidden `employerReputation`.
+- **Rolling-Week Idle Penalty (`> 33%` Idle):** While employed, the engine tracks a rolling `60s` ("week") activity window. Whenever recent idle time exceeds `33%` (once at least `10s` of window data is recorded), global `reputation` decays slightly (`-0.04/s`, floored at `0`) and hidden `employerReputation` drops (`-0.45/s`).
+- **Moonlighting Penalty:** Accepting and actively working on a freelance contract while employed significantly reduces hidden `employerReputation` (`-1.5/s` while actively executing freelance coding/testing/bugfix/refactor tasks).
+- **Termination (Fired):** If hidden `employerReputation <= 0`, the employer terminates the player immediately, inflicting a `-4.0` global Reputation penalty.
+- **Contract Abandonment:** Dropping an active freelance contract mid-project via **Abandon Contract** incurs a tier-scaled Reputation penalty (`-2.0` Public Board, `-5.0` Consulting Subcontract, `-10.0` Direct Corporate).
+- **Quitting Employment (`Give Notice` vs. `Walk Out`):**
+  - **Give Notice:** Freezes the assigned ticket queue to the currently queued tickets (`1–2` remaining tasks) and prevents new assignments; finishing that remaining queue exits cleanly with `0` Reputation penalty.
+  - **Walk Out:** Exits employment immediately (clearing the queue) with a Reputation penalty (`-4.0` Full-Time, `-5.0` Contract).
 
 ### 2.4 What Reputation Gates
 
 1. **Eligible Seek Work Tiers:** Gates whether **Seek Work** outreach can uncover Consulting Firm opportunities (`Rep >= 10`) or Direct Corporate / senior openings (`Rep >= 35` mid-market, `Rep >= 65` enterprise).
-2. **Post-Interview Hiring Chance:** Heavily weights the hiring decision after completing coding interview rounds for Contract and Full-Time positions.
-3. **Phase 2 Entry:** Gates all three paths into Phase 2 (*Manager*): founder first-hire (`Rep >= 50`), internal corporate promotion (`Rep >= 40` + Employer Standing), and external Manager hiring (`Rep >= 65`).
+2. **Hiring Pipeline Odds:** Weights advancement and offer probability during the cynical RNG hiring funnel alongside Developer XP, coding interview outcomes, and the hidden employed bonus.
+3. **Phase 2 Entry:** Gates all three paths into Phase 2 (*Manager*): founder first-hire (`Rep >= 50`), internal corporate promotion (`Rep >= 40` + hidden Employer Reputation), and external Manager hiring (`Rep >= 65`).
 
 ---
 
 ## 3. Reworked Phase 1: Seek Work & Freelance Contract Channels
 
-### 3.1 The `Seek Work` Action (Unified Opportunity Discovery)
+### 3.1 The `Seek Work` Action (Time-Only Unified Discovery)
 
-Contract boards and job postings **do not open automatically** when Reputation rises or when a previous project finishes. Instead, when the player is between projects/jobs (or prospecting while wrapping up freelance work), they select the new **`seek-work` (Seek Work)** task to uncover **both** freelance contract listings and employment openings:
+Contract boards and job postings **do not open automatically** when Reputation rises or when a previous project finishes. Instead, players select **`seek-work` (Seek Work)**—a purely **time-only** task—to uncover **both** freelance contract listings and employment openings:
 
-- **Core Loop Integration:** `seek-work` runs through the existing task engine (`selectTask('seek-work')`), consuming active developer time and interacting with **Focus** and **Fatigue**. It never modifies LOC, bugs, or active codebase metrics—creating genuine opportunity cost against coding billable hours.
-- **Deterministic Progress:** Each tick adds `seekWorkProgress` scaled by task efficiency and marketing/networking upgrades. Whenever `seekWorkProgress >= 1.0`, the engine generates a new batch/entry in the player's **Opportunities Queue** (yielding either a freelance contract lead or a job posting, or a mixed pair depending on the chosen search focus).
-- **Search / Outreach Focuses:** Inside the **Opportunities** panel, the player picks which network tier to spend `Seek Work` effort on:
+- **Always Accessible (Even While Employed):** Active employment **does not lock `Seek Work`** or job applications. Players can search for freelance work or look for a better job at any time.
+- **Core Loop Integration:** `seek-work` runs through the task engine (`selectTask('seek-work')`), consuming active developer time and interacting with **Focus** and **Fatigue** without modifying active codebase LOC or bugs.
+- **Deterministic Batch Generation:** Each tick adds `seekWorkProgress` scaled by task efficiency and marketing/networking upgrades. Reaching `1.0` adds a fresh batch of **both** freelance contract leads (e.g., `1` contract lead) and employment postings (e.g., `3` job postings) matching the selected search focus and Reputation eligibility.
+- **Search / Outreach Focuses:**
 
-| Seek Work Focus | Eligibility | Freelance Contracts Unlocked | Job Offers Unlocked |
+| Seek Work Focus | Eligibility | Freelance Contracts Unlocked | Job Postings Unlocked |
 | :--- | :--- | :--- | :--- |
-| **Entry & Public Boards** | Immediate (`Rep >= 0`) | Simple, low-paid **Public Board** gigs | Entry **Contract** roles (QA/Bugfix, `0–1` interview rounds) & **Junior** positions |
-| **Sales & Marketing: Consulting Firms** | `Rep >= 10` | **Consulting Firm Subcontracts** (medium/large apps, agency cut) | **Agency / Mid-Level Contract** and **Software Engineer** postings |
-| **Sales & Marketing: Direct Corporate** | `Rep >= 35` (mid-market) / `Rep >= 65` (enterprise) | **Direct Corporate Contracts** (largest scope, zero middleman cut) | **Senior / Lead** roles and **Direct-Hire Manager** postings (`Rep >= 65`) |
+| **Entry & Public Boards** (`general`) | Immediate (`Rep >= 0`) | Simple, low-paid **Public Board** gigs | **Internship** (`0` median interviews), **Contract QA/Bugfix**, and **Junior** roles |
+| **Consulting & Mid-Market** (`consulting`) | `Rep >= 10` | **Consulting Firm Subcontracts** (medium/large apps, agency cut) | **Mid/Senior Software Engineer** contracts & full-time roles (bell-curve interviews) |
+| **Direct Corporate & Executive** (`corporate`) | `Rep >= 35` / `65` | **Direct Corporate Contracts** (largest scope, zero middleman cut) | **Staff Engineer**, **Senior Enterprise Architect** (`0` median interviews), and **Engineering Manager** (`Rep >= 65`) |
 
-- **Unified Opportunities Queue:** Discovered freelance leads and job postings sit in a bounded **Opportunities Queue** (e.g., max `6` active items—contracts + job leads combined) with clear scope, payout/salary range, interview rounds (`0+`), SLA, and an expiry timer so players must convert leads rather than hoarding infinitely.
-- **Marketing & Networking Upgrades (Cash + XP):** Players can purchase upgrades in `phase-developer.js` (e.g., *Developer Portfolio*, *Case Studies & Referrals*, *Tech Blog / SEO*, *Conference Networking*) that accelerate `seek-work` progress, expand the Opportunities Queue cap, and shift odds toward higher-margin leads.
+- **Marketing & Networking Upgrades (Cash + XP):** Upgrades in `phase-developer.js` (e.g., *Developer Portfolio*, *Industry Network*) accelerate `seek-work` speed without requiring cash outlays per search.
 
 ### 3.2 Three Freelance Contract Channels
 
-Once surfaced via **Seek Work** and accepted, freelance contracts execute with full task agency (`Code`, `Test`, `Bugfix`, `Refactor`, `Unit Tests`) across three tiers:
+Once surfaced via **Seek Work** and accepted, freelance contracts execute with full task agency (`Code`, `Test`, `Bugfix`, `Refactor`, `Unit Tests`):
 
-| Channel | Eligibility + Discovery | Scope & Difficulty | Payout & Margin | Rep Gain & Soft Cap |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. Public Board Gigs** | `Rep >= 0` + **Seek Work** (*Entry & Public Boards*) | Small, simple apps (`backlog: 3–6`, `difficulty: 2–4`, low complexity) | Low fixed cash (`$15–$50`) + low `codeValue` | Small (`baseRepGain: 1.5–2.5`), soft cap `15` |
-| **2. Consulting Firm Subcontracts** | `Rep >= 10` + **Seek Work** (*Sales: Consulting Firms*) | Medium-to-large client apps (`backlog: 6–12`, `difficulty: 4–7`, moderate-high complexity, `99.9%` coverage SLA) | Moderate-to-good pay (`$90–$600`), reflecting agency cut (~30% below direct) | Medium (`baseRepGain: 4–7`), soft cap `50` |
-| **3. Direct Corporate Contracts** | `Rep >= 35` / `65` + **Seek Work** (*Sales: Direct Corporate*) | Large, complex systems (`backlog: 10–18`, `difficulty: 7–10`, strict complexity & coverage SLAs) | Highest cash (`$650–$2,500+`) + full `codeValue` (zero middleman cut) | Highest (`baseRepGain: 8–15`), uncapped (`Infinity`) |
+| Channel | Eligibility + Discovery | Scope & Difficulty | Payout & Margin | Rep Gain & Soft Cap | Abandon Penalty |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| **1. Public Board Gigs** | `Rep >= 0` + **Seek Work** (`general`) | Small, simple apps (`backlog: 3–6`, `difficulty: 2–4`, low complexity) | Low fixed cash (`$15–$50`) + low `codeValue` | Small (`baseRepGain: 2.0`), soft cap `15` | `-2.0` Rep |
+| **2. Consulting Subcontracts** | `Rep >= 10` + **Seek Work** (`consulting`) | Medium-to-large client apps (`backlog: 6–12`, `difficulty: 4–7`, `99.9%` coverage SLA) | Moderate-to-good pay (`$90–$600`, reflecting agency cut) | Medium (`baseRepGain: 5.0`), soft cap `50` | `-5.0` Rep |
+| **3. Direct Corporate** | `Rep >= 35` / `65` + **Seek Work** (`corporate`) | Large, complex systems (`backlog: 10–18`, `difficulty: 7–10`, strict SLAs) | Highest cash (`$650–$2,500+`) + full `codeValue` | Highest (`baseRepGain: 10.0`), uncapped (`Infinity`) | `-10.0` Rep |
 
 ---
 
-## 4. Employment Track: Coding Interviews & Assigned Short Tasks
+## 4. Employment Track: Cynical RNG Hiring, Coding Interviews & Short Assigned Tickets
 
-### 4.1 Job Discovery & Role Types
+### 4.1 Applying & The Cynical RNG Hiring Funnel
 
-Contract and Full-Time job openings appear only after being uncovered through **Seek Work**. Each posting specifies role type, per-ticket pay, codebase scale, number of coding interview rounds (`0+`), and current estimated baseline appeal:
+Job postings surfaced by **Seek Work** sit on the **Job Board**. Because hiring is intentionally **cynical and heavily RNG-driven**, landing an offer typically requires applying to **dozens of jobs**:
 
-| Dimension | Contract Position | Full-Time Position |
-| :--- | :--- | :--- |
-| **Discovery** | Unlocked via **Seek Work** (`Rep >= 0+` entry, `15+` senior) | Unlocked via **Seek Work** (`Rep >= 10+` junior, `30+` senior, `65+` manager) |
-| **Interview Rounds** | `0–1` rounds (many short QA/bugfix contracts have `0` rounds; senior contracts have `1`) | `1–3` rounds (scales with role seniority) |
-| **Duration** | Fixed term (e.g., `4–8` assigned tickets) | Open-ended salaried employment |
-| **Per-Ticket Payout** | Higher cash per ticket, lower XP | Steady cash per ticket + higher XP + builds **Employer Standing** |
-| **Exiting** | Clean exit upon completing final ticket; penalty if quit early | Always requires **Quit Position** (or promotion to Phase 2); quitting mid-ticket incurs Rep penalty |
-| **Phase 2 Path** | Builds Cash & Reputation for solo/founder route | Builds **Employer Standing** toward **Promoted to Manager** |
+1. **Active Application Step (`2–5s`):** Clicking **Apply** starts an active `apply` task lasting **`2.0–5.0` seconds** of game time (filling out forms/cover letters). Once finished, the job moves into the player's **Applications Tracker** in state `waiting`.
+2. **Asynchronous Stage Transitions:** While the player continues coding, seeking more work, or applying to other jobs, each `waiting` application periodically ticks a timer (`~3–10s`) and makes an RNG roll (`Formulas.rollHiringTransition`) that either advances the candidate or cynically derails them:
+   - **`waiting`**: Initial review or post-interview deliberation.
+   - **`ready_to_interview`**: Next coding interview round unlocked (player clicks **Start Interview** when ready).
+   - **`stalled` (Ghosted / No Activity)**: Hiring pipeline froze with zero response—may sit indefinitely until the player clicks **Abandon** (with a tiny chance of ever waking back up, or remaining dead).
+   - **`rejected`**: Automated rejection email or post-interview decline.
+   - **`offer`**: Formal offer ready to accept (or abandon/ignore).
+3. **Abandon Button:** Every application in the Applications Tracker exposes an **Abandon** button so players can clear `stalled`, `rejected`, `waiting`, or unwanted `ready_to_interview` / `offer` entries with zero Reputation penalty.
+4. **Hidden Employed Hiring Advantage (`~3×` Odds):** Already holding an active job (`activePosition !== null`) silently applies a **`3.0×` multiplier** to hiring advancement and offer probability (never explicitly displayed as a stat modifier in the UI—reflecting real-world hiring bias).
 
-### 4.2 Coding Interview Process (`0+` Rounds, `15–60s`, `5–100 LOC`)
+### 4.2 Coding Interviews (Experience Bell Curve, `15–60s`, `5–100 LOC`)
 
-When the player clicks **Apply** on a job posting:
+#### Experience-Scaled Interview Round Distribution
 
-1. **Zero-Interview Fast Path (`interviewRounds === 0`):**
-   - Simple/entry contract postings with `0` interview rounds skip straight to the hiring decision roll based on **Reputation** and **Developer XP**.
-2. **Timed Coding Interview Rounds (`interviewRounds >= 1`):**
-   - The engine snapshots the player's main career state (cash, XP, reputation, upgrades—upgrades remain active!) and launches an isolated interview sandbox (`careerMode = 'interview'`).
-   - Each round lasts **`15–60` seconds** (strict countdown timer configured per role/prompt) and uses the **full core gameplay loop** (`Code`, `Test`, `Bugfix`, `Refactor`, `Unit Tests`, `Idle`—full task agency during the interview!) on a **5–100 LOC** codebase in one of two prompt formats:
-     - **Greenfield Prompt (`0 LOC` start → `5–40 LOC` target):** Implement a small scoped feature (e.g., *"Implement 2 backlog points with 0 revealed bugs"* or *"Build a module and hit 60% test floor"*) before the timer expires.
-     - **Existing Codebase Prompt (`15–100 LOC` pre-seeded):** Jump into an existing compact codebase with pre-seeded bugs, complexity, or partial coverage and fulfill a specific prompt (e.g., *"Expose and fix 2 bugs"*, *"Refactor complexity below 1.6x"*, or *"Raise test coverage to 95%"*).
-   - **Submission & Round Grading (`roundScore` in `[0.0, 1.0]`):**
-     - The player can click **Submit Solution** early once the prompt checklist is satisfied, or the round auto-submits when the `15–60s` timer hits `0`.
-     - Each round is graded on:
-       1. **Goal Completion (`0.0–0.60`):** Full `0.60` if all prompt criteria are met; partial credit proportional to progress if time ran out.
-       2. **Code Quality (`0.0–0.25`):** Penalized for remaining `revealedBugs` / `hiddenBugs` and excess complexity; rewarded for test coverage.
-       3. **Speed Bonus (`0.0–0.15`):** Awarded for submitting cleanly with time left on the `15–60s` clock.
-   - **Multi-Round Flow:** After finishing a round, the player sees a brief round feedback banner and proceeds to the next round until all `interviewRounds` complete (or clicks **Withdraw** to abort the application with zero Reputation loss). Aggregate `interviewOutcome` is the mean of round scores (capped low if any round scored `< 0.20`).
+Each job application samples its total number of coding interview rounds when submitted using an **experience-scaled bell curve**:
 
-#### Post-Interview Hiring Chance Formula (`P_hire`)
+| Experience Tier | Example Roles | Distribution / Quantiles | Median Rounds |
+| :---: | :--- | :--- | :---: |
+| **Tier 0** | Internship | `0` (65%), `1` (30%), `2` (5%) | **`0`** |
+| **Tier 1** | Junior Developer | `0` (20%), `1` (40%), `2` (25%), `3` (10%), `4` (5%) | **`1`** |
+| **Tier 2 (Bell-Curve Middle)** | Mid / Senior Software Engineer | **Min `2`, Median `3`, Max `10`** (`2`: 28%, `3`: 32%, `4`: 18%, `5`: 9%, `6`: 5%, `7`: 3%, `8`: 2%, `9`: 2%, `10`: 1%) | **`3`** |
+| **Tier 3** | Staff / Principal Engineer | `1` (30%), `2` (40%), `3` (20%), `4` (10%) | **`2`** |
+| **Tier 4** | Senior Enterprise Architect / Engineering Manager | `0` (65%), `1` (25%), `2` (10%) | **`0`** |
 
-After all `0+` rounds finish, the probability of receiving a job offer $P_{\text{hire}}$ depends directly on **Reputation** ($R$), **Developer XP** ($\text{xp}$), and **Coding Interview Outcome(s)** ($\bar{S}_{\text{int}}$):
+#### Round Execution (`15–60s` on `5–100 LOC`)
 
-- **Reputation factor:** $f_R = \min\left(1.2,\ \frac{R + 2}{R_{\text{req}} + 2}\right)$ (clamped $[0, 1.2]$, normalized around $1.0$ at $R = R_{\text{req}}$)
-- **Developer XP factor:** $f_{\text{xp}} = \min\left(1.2,\ \frac{\text{xp} + 10}{\text{xp}_{\text{req}} + 10}\right)$
-- **When `interviewRounds === 0`:**
-  $$P_{\text{hire}} = \text{clamp}\left(0.10 + 0.60 \cdot \min(1, f_R) + 0.30 \cdot \min(1, f_{\text{xp}}),\ 0.05,\ 0.95\right)$$
-- **When `interviewRounds >= 1`:**
-  $$P_{\text{hire}} = \text{clamp}\left(0.03 + 0.32 \cdot \min(1.1, f_R) + 0.20 \cdot \min(1.1, f_{\text{xp}}) + 0.45 \cdot \bar{S}_{\text{int}},\ 0.02,\ 0.98\right)$$
-  *(If $\bar{S}_{\text{int}} < 0.20$, apply a failing-interview multiplier $\times 0.25$ so bombing the coding test makes an offer very unlikely even with high Reputation.)*
+- When an application reaches `ready_to_interview`, clicking **Start Interview** snapshots the player's current workspace (freelance or employer) and opens an isolated interview challenge (`careerMode / activeWorkspace = 'interview'`).
+- Each round runs **`15–60` seconds** of the **full core gameplay loop** (full task agency across `Code`, `Test`, `Bugfix`, `Refactor`, `Unit Tests`, `Idle`) on a **`5–100 LOC`** codebase:
+  - **New Codebase (`0 LOC` start → `5–40 LOC` target):** Build small prompted feature points cleanly within the countdown.
+  - **Existing Codebase (`15–100 LOC` pre-seeded):** Debug, test, extend, or refactor a compact pre-seeded codebase within the countdown.
+- The player can click **Submit Solution** early or let the countdown expire (auto-submitting at `0.0s`).
+- Each round produces an outcome score $S_{\text{round}} \in [0, 1]$ weighted across **Goal Completion (`0.60`)**, **Code Quality (`0.25` minus bug/complexity penalties)**, and **Speed Bonus (`0.15` for remaining timer)**. After submission, the workspace restores seamlessly and the application moves back to `waiting` for the hiring committee's next RNG roll.
 
-#### Pseudocode (for `formulas.js`)
+#### Post-Interview Hiring Chance
+
+Hiring probability $P_{\text{advance}}$ depends on **Reputation**, **Developer XP**, **Coding Interview Outcome(s)** (when `roundsCompleted > 0`), and the hidden **`3.0×` employed multiplier**:
 
 ```js
-calculateInterviewScore({
-  goalProgress,       // 0.0 - 1.0 (1.0 if all prompt objectives met)
-  revealedBugs,
-  hiddenBugs,
-  complexity,
-  baseComplexity,
-  timeRemaining,
-  timeLimit
-}) {
-  const goalComponent = 0.60 * Math.max(0, Math.min(1, goalProgress));
-  const bugPenalty = 0.08 * Math.floor(revealedBugs) + 0.04 * Math.floor(hiddenBugs);
-  const compExcess = Math.max(0, complexity - Math.max(1.0, baseComplexity));
-  const qualityComponent = Math.max(0, 0.25 - bugPenalty - 0.10 * compExcess);
-  const speedComponent = goalProgress >= 1.0 && timeLimit > 0
-    ? 0.15 * Math.max(0, Math.min(1, timeRemaining / timeLimit))
-    : 0;
-  return Math.max(0, Math.min(1, goalComponent + qualityComponent + speedComponent));
-}
-
-calculateHireProbability({
+calculateHiringAdvanceProb({
   reputation,
   reqReputation,
   xp,
   reqXP,
-  interviewRounds,
-  interviewScores // array of round scores in [0, 1]
+  isEmployed,
+  stage,           // 'screen' | 'post_interview'
+  avgInterviewScore
 }) {
-  const repFactor = Math.min(1.1, (reputation + 2) / (reqReputation + 2));
-  const xpFactor = Math.min(1.1, (xp + 10) / (reqXP + 10));
+  const repFactor = Math.min(1.25, (reputation + 3) / (reqReputation + 3));
+  const xpFactor = Math.min(1.25, (xp + 15) / (reqXP + 15));
+  const employedBoost = isEmployed ? 3.0 : 1.0;
 
-  if (!interviewRounds || interviewRounds === 0) {
-    const raw = 0.10 + 0.60 * Math.min(1, repFactor) + 0.30 * Math.min(1, xpFactor);
-    return Math.max(0.05, Math.min(0.95, raw));
+  if (stage === 'screen') {
+    // Cynical unemployed baseline (~0.06 to 0.24), ~3x when already employed
+    const base = 0.04 + 0.12 * Math.min(1, repFactor) + 0.08 * Math.min(1, xpFactor);
+    return Math.max(0.02, Math.min(0.85, base * employedBoost));
   }
 
-  const avgScore = interviewScores.reduce((a, b) => a + b, 0) / interviewScores.length;
-  let raw = 0.03 + 0.32 * repFactor + 0.20 * xpFactor + 0.45 * avgScore;
-  if (avgScore < 0.20) {
-    raw *= 0.25;
+  // Post-interview decision combines Reputation + Developer XP + Interview Outcome(s)
+  const score = Math.max(0, Math.min(1, avgInterviewScore ?? 0));
+  let base = 0.02 + 0.09 * Math.min(1.1, repFactor) + 0.06 * Math.min(1.1, xpFactor) + 0.14 * score;
+  if (score < 0.25) {
+    base *= 0.25;
   }
-  return Math.max(0.02, Math.min(0.98, raw));
+  return Math.max(0.01, Math.min(0.92, base * employedBoost));
 }
 ```
 
-#### Worked Examples
+### 4.3 Employed Loop: Assigned Short Tickets, Idle Rule, Moonlighting & Quitting
 
-| Role (`reqRep`, `reqXP`, Rounds) | Player `Rep` | Player `XP` | Interview Score ($\bar{S}_{\text{int}}$) | Hiring Chance ($P_{\text{hire}}$) |
-| :--- | :---: | :---: | :---: | :---: |
-| **Entry QA Contract** (`5`, `25`, `0` rounds) | `2` | `15` | `—` | **~48%** |
-| **Entry QA Contract** (`5`, `25`, `0` rounds) | `12` | `50` | `—` | **~95%** |
-| **Full-Time Software Eng** (`20`, `150`, `2` rounds) | `22` | `180` | `0.88` (aced) | **~98%** |
-| **Full-Time Software Eng** (`20`, `150`, `2` rounds) | `22` | `180` | `0.15` (bombed) | **~16%** |
-| **Senior / Manager Role** (`65`, `600`, `3` rounds) | `45` | `400` | `0.90` (aced) | **~80%** |
+Accepting a job offer (when not a direct Manager role) establishes an active position in a **large pre-existing codebase** (`loc` in the hundreds to thousands, pre-seeded complexity, coverage, and hidden/revealed bugs):
 
-If declined, the posting expires from the queue (requiring **Seek Work** to uncover new leads), preventing instant retry spam. If offered, the player accepts and enters the assigned-ticket loop.
-
-### 4.3 Assigned Short-Task Gameplay (Strict No-Agency Lock)
-
-Accepting a Contract or Full-Time offer fundamentally changes the workspace feel compared to freelancing:
-
-1. **Large Pre-Existing Codebase:**
-   - The employer codebase loads with large existing metrics (e.g., `loc: 450–3,500`, `complexity: 1.8–4.8`, pre-seeded `hiddenBugs`, `revealedBugs`, and baseline `testCoverage` / `testCoverageFloor`).
-   - Because `Formulas.calculateManualTestSpeed` and `Formulas.calculateAutotestSpeed` already scale inversely with `loc`, and complexity scales `calculateFatigueGain` and `calculateBugIntroProb`, working inside a massive legacy codebase feels noticeably heavier than a fresh greenfield app.
-
-2. **Short Single-Task Tickets (~10–30s each):**
-   - Instead of shipping the whole application, your manager assigns one focused ticket from a pool matching the role:
-     - **QA Verification Ticket (`test` only):** *"Raise manual test coverage by `+8%`"* or *"Expose `2` hidden bugs in checkout service."*
-     - **Bugfix Sprint Ticket (`bugfix` only):** *"Resolve `2` revealed production bugs."*
-     - **Tech-Debt Refactor Ticket (`refactor` only):** *"Reduce codebase complexity by `0.35x` (or below target)."*
-     - **Feature Implementation Ticket (`code` only):** *"Deliver `1–2` backlog story points."*
-     - **CI / Unit Test Ticket (`autotest` only):** *"Increase automated test floor by `+5%`."*
-
-3. **Zero Task Agency Other Than Quit:**
-   - While employed on an active ticket, **every task radio button except the assigned task is locked/disabled** (including `Idle` and `Seek Work`).
-   - Calling `engine.selectTask(...)` for any non-assigned task is rejected by the engine.
-   - The **only** player-initiated action on the task/career controls is **Quit Position** (plus buying personal upgrades).
-   - **Fatigue Consideration:** Because `Idle` is locked during employment, **task fatigue decays during a brief inter-ticket transition window** (e.g., `1.5–2.0s` sprint handoff or on ticket completion) so consecutive tickets remain viable, while high-complexity legacy codebases still punish stamina (`calculateFatigueGain`) and motivate recovery upgrades (*Coffee*, *Copilot*, *Framework*) or quitting toxic legacy codebases.
-
-4. **Ticket & Term Completion Flow:**
-   - As soon as `checkTicketComplete()` passes, the engine awards ticket Cash + XP + Reputation + Employer Standing (if Full-Time), and either assigns the next ticket or—for fixed-term **Contract Positions**—completes the term cleanly and returns the player to the open **Opportunities** hub.
+1. **Short Assigned Tickets (~10–30s each):**
+   - Manager queues short single-task tickets matching the role (`test`, `bugfix`, `refactor`, `code`, or `autotest`).
+   - While in the Employer workspace, **all non-assigned engineering tasks are locked**—you cannot switch a QA ticket over to `Code` or `Refactor`.
+2. **Unlocked Actions While Employed:**
+   - **`Idle`** remains unlocked (`selectTask('idle')` works to recover Focus/Fatigue, but spending `> 33%` of the most recent rolling `60s` "week" idle slightly decays global Reputation and drains hidden `employerReputation`).
+   - **`Seek Work`**, **applying to other jobs**, and **coding interviews** remain unlocked (with the hidden `~3×` employed hiring advantage).
+   - **Moonlighting:** Players can accept a freelance contract and switch into the Freelance workspace to work on it while employed—at the cost of **significantly draining hidden `employerReputation`** while actively working on freelance tasks (risking termination).
+3. **Quitting (`Give Notice` vs. `Walk Out`):**
+   - **Give Notice:** Marks `noticeGiven = true`, locks the ticket queue to its remaining assigned tickets (`1–2` tasks), and exits employment cleanly with `0` Reputation penalty once that queue finishes.
+   - **Walk Out:** Exits employment immediately with a global Reputation penalty (`-4.0` Full-Time / `-5.0` Contract).
+4. **Termination & Term Completion:**
+   - Dropping to `employerReputation <= 0` (from chronic `> 33%` idling or heavy moonlighting) fires the player (`-4.0` global Reputation).
+   - Fixed-term **Contract Positions** complete cleanly after finishing their `termTickets` count (`+1.5` Reputation bonus).
 
 ---
 
 ## 5. Phase 2 Transition Boundary (High-Level Only)
 
-> **Boundary Note:** Detailed Phase 2 (*Manager*) mechanics—org charts, employee hiring loops, delegation, team velocity, salaries, and office management—are **intentionally omitted** from this document and deferred to a dedicated Phase 2 design doc.
+> **Boundary Note:** Detailed Phase 2 (*Manager*) mechanics—org charts, employee hiring loops, delegation, team velocity, salaries, and office management—are **intentionally omitted** from this document.
 
-Phase 1 ends and hands off to Phase 2 (*Manager*) when **any one** of the following three entry triggers is satisfied:
+Phase 1 ends and hands off to Phase 2 (*Manager*) when **any one** of these three entry triggers is satisfied:
 
-1. **Freelance / Founder Path — Hire First Employee:**
-   - Evolves the existing `'transition'` upgrade placeholder in `phase-business.js`.
-   - Triggered when the player meets Cash (`$500+`), Reputation (`Rep >= 50`), and Rank (*Senior Developer*+) requirements and clicks **Hire First Employee / Incorporate Consultancy**.
-   - Entry origin: `'founder'`.
-
-2. **Full-Time Employment Path — Promoted to Manager:**
-   - Triggered inside a Full-Time position once the player accumulates sufficient **Employer Standing** (e.g., `10+` clean tickets completed with the same employer), **Reputation** (`Rep >= 40`), and **Rank** (*Senior Developer*+).
-   - Employer extends a **Promotion to Engineering Manager** modal; accepting transitions to Phase 2 (declining lets the player stay an IC or quit later).
-   - Entry origin: `'promoted-manager'`.
-
-3. **Direct Job Market Path — Hired as Manager:**
-   - Appears via **Seek Work** once the player meets high **Reputation** (`Rep >= 65`) and **Rank** (*Lead Architect*+) requirements.
-   - Requires completing the posting's multi-round interview + hiring check; accepting the offer transitions directly into Phase 2.
-   - Entry origin: `'hired-manager'`.
-
-### Phase 1 → Phase 2 State Handoff Contract
-
-When any trigger fires, `engine` emits a Phase 2 transition event carrying:
-- `cash`, `xp`, `rank`, `reputation`
-- `purchasedUpgrades` (personal + marketing/networking upgrades)
-- `unlockedChannels` / active client relationships (for founder origin) or `employerProfile` (for manager origins)
-- `phase2Origin`: `'founder' | 'promoted-manager' | 'hired-manager'`
+1. **Freelance / Founder Path — Hire First Employee:** Purchase `'transition'` (*Hire First Employee*), gated by Cash (`$500+`), Knowledge XP (`1,000+`), and Reputation (`Rep >= 50`). Origin: `'founder'`.
+2. **Full-Time Employment Path — Promoted to Manager:** Triggered once a Full-Time employee reaches high hidden `employerReputation` (`>= 85`), tenure (`>= 8` tickets), `Rep >= 40`, and `xp >= 300`, and accepts the promotion offer. Origin: `'promoted-manager'`.
+3. **Direct Job Market Path — Hired as Manager:** Discovered via Corporate **Seek Work** at `Rep >= 65`, clears the hiring pipeline (`0` median coding interviews at Tier 4), and accepts the offer. Origin: `'hired-manager'`.
 
 ---
 
@@ -358,71 +259,53 @@ When any trigger fires, `engine` emits a Phase 2 transition event carrying:
 
 ```mermaid
 flowchart TD
-    T["Tutorial Complete (or Skipped)"] --> HUB["Phase 1: Solo Developer Hub"]
+    T["Tutorial Complete (or Skipped)"] --> HUB["Phase 1: Solo Developer"]
 
-    HUB --> SEEK["Task: Seek Work (Focus/Fatigue Cost)"]
-    SEEK -->|"Entry / Public (Rep 0+)"| PUB["Public Board Gigs & Entry Jobs"]
-    SEEK -->|"Consulting Sales (Rep 10+)"| CON["Consulting Subcontracts & Mid Jobs"]
-    SEEK -->|"Corporate Sales (Rep 35+ / 65+)"| CORP["Corporate Contracts & Senior/Mgr Jobs"]
+    HUB --> SEEK["Task: Seek Work (Time-Only, Never Locked)"]
+    SEEK -->|"Entry (Rep 0+)"| PUB["Public Gigs & Entry Jobs"]
+    SEEK -->|"Consulting (Rep 10+)"| CON["Consulting Subcontracts & Mid Jobs"]
+    SEEK -->|"Corporate (Rep 35+ / 65+)"| CORP["Corporate Contracts & Senior/Mgr Jobs"]
 
-    PUB --> FL["Freelance Project (Full App, Full Task Agency)"]
+    PUB --> FL["Freelance Contract (Full Task Agency or Abandon)"]
     CON --> FL
     CORP --> FL
+    FL -->|"Ship Project"| REP["Reputation & Payout (Time + Quality)"]
+    FL -->|"Abandon Contract"| PEN["Reputation Penalty"]
 
-    FL -->|"Ship Project"| REP["Reputation & Payout (Time + Quality Formula)"]
-    REP --> HUB
+    PUB --> APP["Apply (2-5s) -> Cynical RNG Tracker (Abandon Anytime)"]
+    CON --> APP
+    CORP --> APP
+    APP -->|"Waiting -> RNG Roll"| INT["Coding Interviews (Tier Curve, 15-60s, 5-100 LOC)"]
+    APP -->|"Ghosted / Stalled / Rejected"| HUB
+    INT -->|"Submit / Timeout -> RNG Roll"| HIRE["Offer Check (Rep + XP + Score, ~3x if Employed)"]
 
-    PUB --> INT["Coding Interviews (0+ Rounds, 15-60s, 5-100 LOC)"]
-    CON --> INT
-    CORP --> INT
-
-    INT -->|"Post-Interview Check"| HIRE["Hiring Decision (Rep + XP + Interview Score)"]
-    HIRE -->|"Declined"| HUB
-    HIRE -->|"Hired (Contract or Full-Time)"| EMP["Assigned Short Tickets (Large Codebase, No Task Agency)"]
-
+    HIRE -->|"Accepted (Contract / Full-Time)"| EMP["Assigned Short Tickets (Large Codebase)"]
     EMP -->|"Ticket Done"| REP
-    EMP -->|"Quit Position"| HUB
+    EMP -->|">33% Week Idle or Moonlighting"| FIRE["Hidden Employer Rep Drain -> Fired (-Rep)"]
+    EMP -->|"Give Notice"| FIN["Finish Queue -> Clean Exit"]
+    EMP -->|"Walk Out"| PEN
 
-    REP -->|"Cash + Rep >= 50: Hire First Employee"| P2["Phase 2: Manager"]
-    EMP -->|"Standing + Rep >= 40: Promoted"| P2
+    REP -->|"Cash + XP + Rep >= 50: Hire First Employee"| P2["Phase 2: Manager"]
+    EMP -->|"Hidden Standing + Rep >= 40: Promoted"| P2
     HIRE -->|"Rep >= 65: Hired as Manager"| P2
 ```
 
-### 6.2 Module-by-Module Changes
+### 6.2 Module Mapping
 
-1. **`formulas.js`**:
-   - Add `calculateDeliveryRepDelta(...)` (Time + Quality + Channel Soft Cap).
-   - Add `calculateSeekWorkProgress(efficiency, marketingMultiplier, dt)`.
-   - Add `calculateInterviewScore(...)` and `calculateHireProbability(...)`.
-2. **`events.js`**:
-   - Add events for `REPUTATION_CHANGED`, `WORK_OPPORTUNITY_FOUND`, `CONTRACT_ACCEPTED`, `CONTRACT_ABANDONED`, `INTERVIEW_STARTED`, `INTERVIEW_ROUND_COMPLETED`, `JOB_OFFER_RESULT`, `TICKET_COMPLETED`, `POSITION_QUIT`, and `PHASE_2_TRIGGERED`.
-3. **`engine.js`**:
-   - Add state fields: `reputation`, `careerMode` (`'idle' | 'freelance' | 'interview' | 'contract-job' | 'fulltime-job'`), `activeChannel`, `contractElapsedTime`, `seekWorkProgress`, `seekWorkFocus` (`'general' | 'consulting' | 'corporate'`), `opportunityQueue` (contracts + job postings), `activeInterview` (main-state snapshot, round index, `15–60s` countdown timer, prompt objectives, round scores), `activePosition` (employer metadata, ticket index/term length, `employerStanding`), and `activeTicket` (assigned task, target predicate, progress).
-   - Update `selectTask(taskName)`: support `'seek-work'`; allow full task agency during `'freelance'` and `'interview'`; enforce strict single-task lock whenever `careerMode` is `'contract-job'` or `'fulltime-job'`.
-   - Update `tick(dt)` & `processTaskAction(...)`: advance `contractElapsedTime`, run `seek-work` accumulators, tick the `activeInterview` countdown timer (auto-submitting on `0`), check `activeTicket` completion, and trigger `TICKET_COMPLETED` / `TERM_COMPLETED`.
-   - Replace automatic `loadContract(index + 1)` in `shipProject()` with computing `repDelta`, updating `reputation`, returning a full delivery report, and returning to hub selection.
-   - Add `acceptContractOffer(offerId)`, `abandonContract()`, `applyForJob(postingId)`, `submitInterviewRound()`, `withdrawInterview()`, and `quitPosition()`.
-4. **Data Modules (`phase-developer.js`, `phase-employment.js`, `phase-business.js`)**:
-   - Restructure `phase-developer.js` contracts into tiered channel templates/generators (`public`, `consulting`, `corporate`) with `targetDuration`, `deadlineDuration`, `baseRepGain`, and `repSoftCap`, plus add Marketing/Networking upgrades.
-   - Add `phase-employment.js` (or job definitions in `phase-developer.js`) with Contract and Full-Time postings, `interviewRounds` (`0–3`), compact `5–100 LOC` interview challenge templates (both greenfield and pre-seeded existing codebases), large legacy employer codebase presets, and short ticket templates.
-   - Update `phase-business.js` (later Phase 2 entry data) to gate the founder transition on Reputation + Cash + Rank.
-5. **`main.js` & `style.css`**:
-   - **Header:** Add a **REPUTATION** badge (`reputation` score + tier name).
-   - **Opportunities Panel:** Surface unified results from **Seek Work** across **Freelance Leads** (`Public`, `Consulting`, `Corporate`) and **Job Postings** (showing Contract vs. Full-Time, `0+` Interview Rounds, and Reputation gates), plus the `Seek Work` focus selector.
-   - **Task Selector:** Add `🔍 Seek Work` (locked during employment/interviews/tutorial); during employment, show an **Assigned Ticket** banner, disable all non-assigned tasks (including `Idle`), and surface **Quit Position**.
-   - **Interview HUD & Modals:** Show countdown timer (`15–60s`), `Round X of Y`, target prompt checklist, **Submit Solution**, and **Withdraw** during coding interviews, plus a Post-Interview Offer Result modal breaking down **Reputation + Developer XP + Interview Score(s)**.
-   - **Delivery Report Modal:** Enhance shipping splash to show Delivery Time vs. Par, Escaped Hidden Bugs, Maintainability/Coverage notes, and resulting `+/- Reputation`.
-6. **`simulate.js` & `game.test.js`**:
-   - Extend `simulate.js` to validate progression across `Seek Work` -> freelance channels vs. `Seek Work` -> coding interviews -> assigned employment tickets -> Phase 2 entry.
-   - Add unit and UI integration tests for Reputation scoring, soft caps, `Seek Work` discovery, interview round grading & timeout auto-submission, `calculateHireProbability`, single-task employment lock, quitting penalties, and Phase 2 entry triggers.
+- **`events.js`**: `REPUTATION_CHANGED`, `OPPORTUNITIES_FOUND`, `CONTRACT_ACCEPTED`, `CONTRACT_ABANDONED`, `APPLICATION_UPDATED`, `INTERVIEW_STARTED`, `INTERVIEW_ROUND_COMPLETED`, `POSITION_STARTED`, `TICKET_COMPLETED`, `POSITION_ENDED`, `PROMOTION_OFFERED`, `PHASE_2_TRIGGERED`.
+- **`formulas.js`**: `getReputationTier`, `calculateDeliveryRepDelta`, `calculateSeekWorkSpeed`, `sampleInterviewRounds`, `calculateInterviewScore`, `calculateHiringAdvanceProb`, `rollHiringTransition`.
+- **`phase-employment.js`**: Role definitions across tiers `0–4`, companies, `5–100 LOC` / `15–60s` greenfield & existing interview prompts, and short assigned ticket generators.
+- **`phase-developer.js` & `phase-business.js`**: Freelance channels (`public`, `consulting`, `corporate`), time/SLA metadata, marketing/networking upgrades, and Reputation gate on `'transition'` (*Hire First Employee*).
+- **`engine.js`**: Workspace snapshot swapping (`freelance` / `employer` / `interview`), `seek-work` and `apply` task ticks, cynical RNG application tracker, interview timer & grading, rolling `60s` week idle check, moonlighting employer-rep drain, termination/promotion triggers, Give Notice / Walk Out, and contract abandonment.
+- **`main.js` & `style.css`**: Header Reputation badge, `🔍 Seek Work` task, Workspace toggle (for moonlighting), Employment HUD (ticket goal, Give Notice / Walk Out), Interview HUD (countdown timer, round indicator, Submit / Withdraw), and Opportunities / Job Market modal (Contracts, Job Board, Applications Tracker with Abandon buttons).
 
 ---
 
-## 7. Open Questions for Review
+## 7. Finalized Design Decisions
 
-1. **Hiring Decision Roll vs. Deterministic Threshold:** Should the post-interview hiring check use true RNG (`Math.random() < P_hire`) or a deterministic threshold/accumulator so automated simulations stay 100% deterministic (like `engine.js`'s task loop)?
-2. **Multi-Round Interview Early Rejection:** If a player bombs Round 1 of a 3-round interview (`roundScore < 0.20`), should the interview end immediately as a rejection (saving 30–120s of player time) or play out all rounds and average the scores?
-3. **Fatigue Under Locked Employment Tasks:** Since `Idle` is disabled during employment (`selectTask` locked to the single assigned ticket), should task fatigue fully reset between each 10–30s ticket handoff, decay partially during a brief sprint transition, or persist across consecutive tickets (forcing players to quit or buy recovery upgrades when legacy complexity spikes fatigue)?
-4. **Seek Work Cost Model:** Should `Seek Work` be purely a developer time task (`seek-work`) for all tiers, or should Corporate outreach also optionally spend a small upfront Cash outlay (e.g., portfolio/proposal budget)?
-5. **Mid-Project Freelance Abandonment:** Should players be allowed to **Abandon Contract** mid-project (taking a Reputation hit to escape an `OMGWTFBBQ` spiral) or must they finish every accepted freelance contract?
-6. **Legacy File Naming:** Should `phase-business.js` be renamed/replaced with `phase-manager.js` (and `index.html` title updated to `DevLoop: Solo Developer (Phase 1)`) when implementing Phase 2 transitions?
+1. **Hiring Pipeline:** Heavily RNG and cynical (`waiting`, `ready_to_interview`, `stalled` / ghosted, `rejected`, `offer`); clicking Apply takes `~2–5s` of active time; every application has an **Abandon** button; employed applicants silently get `~3×` odds.
+2. **Search & Job Freedom Under Employment:** `Idle` and `Seek Work` stay unlocked while employed, players can apply/interview for other jobs, and players can accept & work on freelance contracts (moonlighting) at a severe hidden employer-reputation cost.
+3. **Idle Accountability:** Spending `> 33%` of the most recent rolling `60s` "week" idle while employed slightly decays global Reputation and reduces hidden employer reputation (driving firing & promotion).
+4. **`Seek Work` Cost:** Strictly time-only (no cash fee).
+5. **Exits:** Freelance contracts can be abandoned for a Reputation hit; quitting employment offers **Give Notice** (finish current queue cleanly) or **Walk Out** (immediate exit with Reputation penalty).
+6. **Interview Bell Curve:** Internship median `0`, bell-curve middle (`min 2, median 3, max 10`), Senior Enterprise Architect / Manager median `0`, each round `15–60s` of core gameplay on `5–100 LOC`.
